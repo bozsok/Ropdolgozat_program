@@ -4,6 +4,25 @@ Minden lényeges módosítás, hibajavítás és funkcióbővítés ebben a fáj
 
 ---
 
+## [1.37.21] – 2026-12-01
+
+### Dolgozatindításkori osztályszűkítés és dinamikus osztályszűrés a diák belépésnél
+
+Opcionális osztály-szintű belépési korlátozás a téves osztályválasztás megelőzésére, SQLite-sémamódosítás nélkül (`13700`).
+
+#### Hozzáadva (Added)
+* **Osztály-chipek a dolgozatindító ablakban és szerveroldali belépésvédelem (`public/admin.html`, `public/css/style.css`, `public/js/admin.js`, `src/db/sessionRepo.js`, `src/routes/api.js`):**
+  - **Fájlok:** [`public/admin.html`](file:///d:/dev/Röpdolgozat%20program/public/admin.html), [`public/css/style.css`](file:///d:/dev/Röpdolgozat%20program/public/css/style.css), [`public/js/admin.js`](file:///d:/dev/Röpdolgozat%20program/public/js/admin.js), [`src/db/sessionRepo.js`](file:///d:/dev/Röpdolgozat%20program/src/db/sessionRepo.js), [`src/routes/api.js`](file:///d:/dev/Röpdolgozat%20program/src/routes/api.js)
+  - A dolgozatindító ablak Évfolyam sora kétoszlopos elrendezést kapott: az évfolyam mellett kattintható, ki-be kapcsolható (toggle) osztály-chipek (`Összes`, valamint az adott évfolyam osztályai, pl. `5.a`, `5.b`, `5.c`) jelennek meg; több osztály is kijelölhető egyszerre, az utolsó kijelölés törlésekor pedig automatikusan visszakapcsol az `Összes`.
+  - A `GET /api/sessions/active-by-channel` és a `POST /api/student/join` végpontok szerveroldalon is ellenőrzik, hogy a belépő tanuló osztálya szerepel-e a dolgozat engedélyezett osztályai között.
+
+* **Dinamikus osztályszűrés a diák belépő felületén (`public/js/student.js`):**
+  - **Fájl:** [`public/js/student.js`](file:///d:/dev/Röpdolgozat%20program/public/js/student.js)
+  - A kiválasztott tantárgyhoz tartozó aktív dolgozat(ok) alapján az `Osztályod` legördülőben kizárólag az engedélyezett osztályok jelennek meg (egyetlen engedélyezett osztály esetén automatikus kiválasztással).
+  - A lista a `session:started` és `session:finished` Socket.io eseményekre oldalfrissítés nélkül, valós időben frissül, a párhuzamosan futó más tantárgyak (pl. *Fejlesztő foglalkozás*) pedig teljesen elkülönítve működnek.
+
+---
+
 ## [1.37.20] – 2026-12-01
 
 ### Windows Server 2016 fájlzár-biztos ZIP-import és interaktív névütközés-kezelő modal

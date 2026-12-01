@@ -98,6 +98,9 @@
   const btnOpenStartModalAlt = document.getElementById('btn-open-start-modal-alt');
   const startSubjectId = document.getElementById('start-subject-id');
   const startGradeLevel = document.getElementById('start-grade-level');
+  const startClassChips = document.getElementById('start-class-chips');
+  const startSelectedClasses = new Set();
+  let cachedAdminClasses = [];
   const startQuizId = document.getElementById('start-quiz-id');
   const startMode = document.getElementById('start-mode');
   const startTimeLimit = document.getElementById('start-time-limit');
@@ -1690,8 +1693,65 @@
     }
   }
 
+  async function loadClassesForStartModal() {
+    try {
+      const res = await fetch('/api/classes');
+      if (res.ok) {
+        const list = await res.json();
+        if (Array.isArray(list)) cachedAdminClasses = list;
+      }
+    } catch {}
+  }
+
+  function renderStartClassChips(resetSelection = false) {
+    if (!startClassChips || !startGradeLevel) return;
+    const rawGrade = String(startGradeLevel.value || '').trim();
+    const m = rawGrade.match(/^(\d+)/);
+    const gradeNum = m ? m[1] : '';
+
+    if (resetSelection) {
+      startSelectedClasses.clear();
+    }
+
+    const base = gradeNum ? [`${gradeNum}.a`, `${gradeNum}.b`, `${gradeNum}.c`] : [];
+    const fromDb = gradeNum
+      ? cachedAdminClasses.filter(c => new RegExp(`^${gradeNum}\\b`).test(String(c).trim()))
+      : [];
+    const classes = Array.from(new Set([...base, ...fromDb])).sort((a, b) => a.localeCompare(b, 'hu'));
+
+    // Ha évfolyamváltáskor maradt más évfolyamú kijelölés, kiszedjük
+    for (const sel of Array.from(startSelectedClasses)) {
+      if (!classes.includes(sel)) startSelectedClasses.delete(sel);
+    }
+
+    const allActive = startSelectedClasses.size === 0;
+    startClassChips.innerHTML = `
+      <button type="button" class="class-chip${allActive ? ' active' : ''}" data-class="__ALL__" aria-pressed="${allActive ? 'true' : 'false'}">Összes</button>
+      ${classes.map(cls => {
+        const isOn = startSelectedClasses.has(cls);
+        return `<button type="button" class="class-chip${isOn ? ' active' : ''}" data-class="${escapeHtml(cls)}" aria-pressed="${isOn ? 'true' : 'false'}">${escapeHtml(cls)}</button>`;
+      }).join('')}
+    `;
+
+    startClassChips.querySelectorAll('.class-chip').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const cls = btn.dataset.class;
+        if (cls === '__ALL__') {
+          startSelectedClasses.clear();
+        } else if (startSelectedClasses.has(cls)) {
+          startSelectedClasses.delete(cls);
+        } else {
+          startSelectedClasses.add(cls);
+        }
+        renderStartClassChips(false);
+      });
+    });
+  }
+
   btnOpenStartModal.addEventListener('click', async () => {
     populateGradeSelectForSubject(startGradeLevel, startSubjectId, startGradeLevel ? startGradeLevel.value : '');
+    await loadClassesForStartModal();
+    renderStartClassChips(true);
     await updateStartSessionQuizOptions(true);
     syncStartQuizTimeLimit();
     initStartModalFeedbackDefault();
@@ -1699,6 +1759,8 @@
   });
   btnOpenStartModalAlt.addEventListener('click', async () => {
     populateGradeSelectForSubject(startGradeLevel, startSubjectId, startGradeLevel ? startGradeLevel.value : '');
+    await loadClassesForStartModal();
+    renderStartClassChips(true);
     await updateStartSessionQuizOptions(true);
     syncStartQuizTimeLimit();
     initStartModalFeedbackDefault();
@@ -1708,6 +1770,7 @@
   if (startSubjectId) {
     startSubjectId.addEventListener('change', () => {
       populateGradeSelectForSubject(startGradeLevel, startSubjectId, startGradeLevel ? startGradeLevel.value : '');
+      renderStartClassChips(true);
       updateStartSessionQuizOptions(false);
     });
   }
@@ -1720,6 +1783,7 @@
         const selOpt = startQuizId.options[startQuizId.selectedIndex];
         if (selOpt && selOpt.dataset && selOpt.dataset.grade) {
           populateGradeSelectForSubject(startGradeLevel, startSubjectId, selOpt.dataset.grade.trim());
+          renderStartClassChips(true);
         }
       }
     });
@@ -1727,6 +1791,7 @@
 
   if (startGradeLevel) {
     startGradeLevel.addEventListener('change', () => {
+      renderStartClassChips(true);
       updateStartSessionQuizOptions(false);
     });
   }
@@ -1745,9 +1810,11 @@
   }
 
   formStartSession.addEventListener('submit', async () => {
+    const selectedClassesList = Array.from(startSelectedClasses).sort((a, b) => a.localeCompare(b, 'hu'));
     const payload = {
       subject_id: parseInt(startSubjectId.value, 10),
       grade_level: startGradeLevel.value.trim(),
+      class_name: selectedClassesList.join(', '),
       quiz_id: parseInt(startQuizId.value, 10),
       mode: startMode.value,
       time_limit_min: parseInt(startTimeLimit.value, 10) || 0,

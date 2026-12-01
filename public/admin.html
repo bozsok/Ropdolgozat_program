@@ -1101,9 +1101,15 @@
           <select id="start-subject-id" class="form-control"></select>
         </div>
 
-        <div class="form-group">
-          <label class="form-label" for="start-grade-level">Évfolyam (kinek indul a dolgozat):</label>
-          <select id="start-grade-level" class="form-control" required></select>
+        <div class="start-grade-class-row">
+          <div class="form-group" style="margin-bottom: 0;">
+            <label class="form-label" for="start-grade-level">Évfolyam:</label>
+            <select id="start-grade-level" class="form-control" required></select>
+          </div>
+          <div class="form-group" style="margin-bottom: 0;">
+            <label class="form-label">Osztály (opcionális):</label>
+            <div id="start-class-chips" class="class-chip-group" role="group" aria-label="Engedélyezett osztályok"></div>
+          </div>
         </div>
 
         <div class="form-group">

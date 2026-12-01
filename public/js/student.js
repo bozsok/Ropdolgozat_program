@@ -456,6 +456,7 @@
   // Tanulók gyorsítótára az osztályhoz (id -> student object)
   const studentsMap = new Map();
   let currentOccupiedStudentIds = new Set();
+  let cachedActiveSessions = [];
   const LOWER_CLASSES = [
     '1.a', '1.b', '1.c',
     '2.a', '2.b', '2.c'
@@ -686,7 +687,12 @@
    * Socket.io események kezelése
    */
   function setupSocketListeners() {
+    socket.on('session:started', async () => {
+      await refreshActiveSessionsForLogin();
+    });
+
     socket.on('session:finished', (data) => {
+      refreshActiveSessionsForLogin();
       if (activeSession && String(data.sessionId) === String(activeSession.id)) {
         showToast('A tanár lezárta a dolgozatot!', 'warning');
         const isOpenNavSession = isOpenNavigationMode
@@ -1406,6 +1412,34 @@
     return opt ? /fejlesztő/i.test(opt.textContent || '') : false;
   }
 
+  function parseAllowedClassesClient(rawClassName) {
+    if (!rawClassName || typeof rawClassName !== 'string') return [];
+    return Array.from(new Set(
+      rawClassName
+        .split(',')
+        .map(s => s.trim())
+        .filter(Boolean)
+    ));
+  }
+
+  async function refreshActiveSessionsForLogin() {
+    try {
+      const res = await fetch('/api/sessions/active');
+      if (res.ok) {
+        const list = await res.json();
+        cachedActiveSessions = Array.isArray(list) ? list : [];
+      }
+    } catch {
+      // Hálózati hiba esetén megtartjuk az utolsó ismert listát
+    }
+    if (loginContainer && loginContainer.style.display !== 'none') {
+      renderClassOptions();
+      if (loginStep2 && loginStep2.style.display !== 'none') {
+        await checkActiveSession();
+      }
+    }
+  }
+
   function renderClassOptions() {
     if (!selectClass) return;
     const isDev = isDevelopmentalSubjectSelected();
@@ -1413,7 +1447,7 @@
     const baseClasses = isDev ? [...LOWER_CLASSES, ...DEFAULT_CLASSES] : [...DEFAULT_CLASSES];
     const rawClasses = Array.from(new Set([...baseClasses, ...(Array.isArray(cachedDbClasses) ? cachedDbClasses : [])]));
 
-    const allClasses = rawClasses
+    const fullClasses = rawClasses
       .filter((cls) => {
         const m = String(cls).match(/^(\d+)/);
         return !m || parseInt(m[1], 10) >= minGrade;
@@ -1426,6 +1460,39 @@
         if (na !== nb) return na - nb;
         return (ma ? ma[2] : String(a)).localeCompare(mb ? mb[2] : String(b), 'hu');
       });
+
+    // Ha a kiválasztott tantárgyhoz van(nak) aktív dolgozat(ok), csak az engedélyezett osztályokat mutatjuk!
+    let allClasses = fullClasses;
+    const subjectActiveSessions = Array.isArray(cachedActiveSessions)
+      ? cachedActiveSessions.filter(s => String(s.subject_id) === String(selectedSubjectId))
+      : [];
+
+    if (subjectActiveSessions.length > 0) {
+      const allowedSet = new Set();
+      subjectActiveSessions.forEach(s => {
+        const explicit = parseAllowedClassesClient(s.class_name);
+        if (explicit.length > 0) {
+          explicit.forEach(cls => allowedSet.add(cls));
+        } else {
+          const gradeNum = String(s.grade_level || '').replace(/\D/g, '');
+          if (gradeNum) {
+            fullClasses
+              .filter(cls => new RegExp(`^${gradeNum}\\b`).test(String(cls).trim()))
+              .forEach(cls => allowedSet.add(cls));
+          }
+        }
+      });
+      if (allowedSet.size > 0) {
+        allClasses = Array.from(allowedSet).sort((a, b) => {
+          const ma = String(a).match(/^(\d+)(.*)$/);
+          const mb = String(b).match(/^(\d+)(.*)$/);
+          const na = ma ? parseInt(ma[1], 10) : 999;
+          const nb = mb ? parseInt(mb[1], 10) : 999;
+          if (na !== nb) return na - nb;
+          return (ma ? ma[2] : String(a)).localeCompare(mb ? mb[2] : String(b), 'hu');
+        });
+      }
+    }
 
     const prevClass = selectedClass || selectClass.value || '';
     selectClass.innerHTML = '';
@@ -1440,6 +1507,9 @@
     if (prevClass && allClasses.includes(prevClass)) {
       selectClass.value = prevClass;
       selectedClass = prevClass;
+    } else if (allClasses.length === 1) {
+      selectClass.value = allClasses[0];
+      selectedClass = allClasses[0];
     } else if (!isDev && allClasses.includes('3.a')) {
       selectClass.value = '3.a';
       selectedClass = '3.a';
@@ -1453,15 +1523,22 @@
   }
 
   /**
-   * Osztályok betöltése a lenyíló listába (Fejlesztő foglalkozás: 1–8., egyébként 3–8.)
+   * Osztályok betöltése a lenyíló listába (Fejlesztő foglalkozás: 1–8., egyébként 3–8., aktív dolgozatra szűrve)
    */
   async function loadClasses() {
     if (!selectClass) return;
     try {
       try {
-        const res = await fetch('/api/classes');
-        if (res.ok) {
-          cachedDbClasses = await res.json();
+        const [clsRes, actRes] = await Promise.all([
+          fetch('/api/classes'),
+          fetch('/api/sessions/active')
+        ]);
+        if (clsRes.ok) {
+          cachedDbClasses = await clsRes.json();
+        }
+        if (actRes.ok) {
+          const actList = await actRes.json();
+          cachedActiveSessions = Array.isArray(actList) ? actList : [];
         }
       } catch {
         // fallback az alapértelmezett standard osztályokra
@@ -1473,7 +1550,7 @@
   }
 
   /**
-   * Aktív dolgozat ellenőrzése az adott tantárgyra és évfolyamra
+   * Aktív dolgozat ellenőrzése az adott tantárgyra, évfolyamra és osztályra
    */
   async function checkActiveSession() {
     if (!selectedSubjectId || !selectedClass || !sessionInfoBox) return;
@@ -1488,7 +1565,7 @@
     }
 
     try {
-      const res = await fetch(`/api/sessions/active-by-channel?subjectId=${selectedSubjectId}&gradeLevel=${gradeLevel}`);
+      const res = await fetch(`/api/sessions/active-by-channel?subjectId=${selectedSubjectId}&gradeLevel=${gradeLevel}&className=${encodeURIComponent(selectedClass)}`);
       activeSession = await res.json();
 
       if (!activeSession) {

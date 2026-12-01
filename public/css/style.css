@@ -7913,3 +7913,48 @@ body.modal-open {
 .folder-tree-item.is-selected .folder-tree-check {
   opacity: 1;
 }
+
+/* Dolgozatindító modal: Évfolyam + Osztály chipek kétoszlopos elrendezése */
+.start-grade-class-row {
+  display: grid;
+  grid-template-columns: 1fr 1.25fr;
+  gap: 14px;
+  align-items: start;
+  margin-bottom: 16px;
+}
+
+.class-chip-group {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-height: 40px;
+  align-items: center;
+}
+
+.class-chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 6px 12px;
+  border-radius: 9999px;
+  border: 1.5px solid var(--border-color);
+  background-color: var(--surface-low);
+  color: var(--text-main);
+  font-size: 0.88rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+  user-select: none;
+}
+
+.class-chip:hover {
+  border-color: var(--primary);
+  background-color: var(--primary-light);
+  color: var(--primary);
+}
+
+.class-chip.active {
+  background-color: var(--primary);
+  border-color: var(--primary);
+  color: #ffffff;
+}

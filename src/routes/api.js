@@ -803,11 +803,15 @@ router.get('/admin/sessions', requireAdminAuth, (req, res) => {
 // Adott tantárgy és évfolyam aktív dolgozatának keresése (diák belépéshez)
 router.get('/sessions/active-by-channel', (req, res) => {
   try {
-    const { subjectId, gradeLevel } = req.query;
+    const { subjectId, gradeLevel, className } = req.query;
     if (!subjectId || !gradeLevel) {
       return res.status(400).json({ error: 'A subjectId és gradeLevel paraméter kötelező!' });
     }
-    const session = sessionRepo.getActiveSessionByChannel(Number(subjectId), String(gradeLevel));
+    const session = sessionRepo.getActiveSessionByChannel(
+      Number(subjectId),
+      String(gradeLevel),
+      className ? String(className).trim() : null
+    );
     res.json(session || null);
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -1268,7 +1272,8 @@ router.post('/student/join', (req, res) => {
       student_name,
       pc_number: pc_number ? parseInt(pc_number, 10) : null,
       team_color: team_color || null,
-      session_token: clientToken
+      session_token: clientToken,
+      enforceClassRestriction: true
     });
 
     // Értesítés a tanári mátrixnak új csatlakozóról és a diákoknak a foglalt névről

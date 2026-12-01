@@ -173,9 +173,22 @@ function getAllSessions() {
 }
 
 /**
- * Egy adott tantárgy-évfolyam csatorna aktív dolgozatának lekérése
+ * Vesszővel elválasztott osztálylista felbontása (üres/null = az évfolyam összes osztálya engedélyezett)
  */
-function getActiveSessionByChannel(subjectId, gradeLevel) {
+function parseAllowedClasses(rawClassName) {
+  if (!rawClassName || typeof rawClassName !== 'string') return [];
+  return Array.from(new Set(
+    rawClassName
+      .split(',')
+      .map(s => s.trim())
+      .filter(Boolean)
+  ));
+}
+
+/**
+ * Egy adott tantárgy-évfolyam csatorna aktív dolgozatának lekérése (opcionális osztályszűréssel)
+ */
+function getActiveSessionByChannel(subjectId, gradeLevel, className = null) {
   const stmt = db.prepare(`
     SELECT 
       s.id,
@@ -198,8 +211,19 @@ function getActiveSessionByChannel(subjectId, gradeLevel) {
     JOIN subjects sub ON sub.id = s.subject_id
     JOIN quizzes q ON q.id = s.quiz_id
     WHERE s.subject_id = ? AND s.grade_level = ? AND s.status = 'ACTIVE'
+    ORDER BY s.started_at DESC
+    LIMIT 1
   `);
-  return stmt.get(subjectId, String(gradeLevel));
+  const session = stmt.get(subjectId, String(gradeLevel));
+  if (!session) return null;
+
+  if (className) {
+    const allowed = parseAllowedClasses(session.class_name);
+    if (allowed.length > 0 && !allowed.includes(String(className).trim())) {
+      return null;
+    }
+  }
+  return session;
 }
 
 /**
@@ -388,7 +412,7 @@ function finishSession(sessionId) {
 /**
  * Tanuló belépése a dolgozatba (Session Recovery és új belépés kezelése)
  */
-function joinSession({ session_id, student_id, student_name, pc_number = null, team_color = null, session_token = null }) {
+function joinSession({ session_id, student_id, student_name, pc_number = null, team_color = null, session_token = null, enforceClassRestriction = false }) {
   const session = getSessionById(session_id);
   if (!session) throw new Error('A megadott dolgozat nem létezik!');
   if (session.status !== 'ACTIVE') throw new Error('Ez a dolgozat már lezárult, nem lehet csatlakozni!');
@@ -489,6 +513,17 @@ function joinSession({ session_id, student_id, student_name, pc_number = null, t
   }
 
   // ÚJ RÉSZTVEVŐ REGISZTRÁCIÓJA
+  // Szerveroldali osztályszűkítés ellenőrzése: ha a tanár konkrét osztály(ok)ra indította a dolgozatot, más osztályos nem léphet be
+  if (enforceClassRestriction && student_id) {
+    const allowedClasses = parseAllowedClasses(session.class_name);
+    if (allowedClasses.length > 0) {
+      const studentRow = db.prepare('SELECT class_name FROM students WHERE id = ?').get(student_id);
+      if (studentRow && studentRow.class_name && !allowedClasses.includes(String(studentRow.class_name).trim())) {
+        throw new Error(`Ez a dolgozat csak a(z) ${allowedClasses.join(', ')} osztály számára elérhető!`);
+      }
+    }
+  }
+
   const sessionToken = crypto.randomBytes(16).toString('hex');
 
   // Kérdések sorrendjének generálása a rögzített dolgozatkori pillanatképből (Report 16 / 2. fejezet)
