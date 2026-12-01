@@ -2,8 +2,10 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const crypto = require('crypto');
-const { execSync } = require('child_process');
+const { execFile } = require('child_process');
+const { promisify } = require('util');
 const archiver = require('archiver');
+const execFileAsync = promisify(execFile);
 const db = require('../db/init');
 const quizRepo = require('../db/quizRepo');
 const config = require('../../config');
@@ -404,19 +406,58 @@ async function createFolderExportZipFile(folderId) {
 }
 
 /**
- * ZIP kicsomagolása Windows Server 2016 kompatibilis módon (bsdtar vagy .NET ZipFile)
+ * ZIP kicsomagolása Windows Server 2016 kompatibilis, fájlmegosztás-tűrő módon:
+ * 1. Event-loop yield, hogy a multer WriteStream lezárhassa a fájlleírót Windows alatt.
+ * 2. Nem blokkoló bsdtar próba (Windows 10/11 / Server 2019+).
+ * 3. .NET FileStream (FileShare.ReadWrite | FileShare.Delete) + ZipArchive + 5x retry
+ *    Windows Server 2016-ra és valós idejű vírusirtó / átmeneti fájlzárak esetére.
  */
-function extractZipSafe(zipFilePath, destDir) {
+async function extractZipSafe(zipFilePath, destDir) {
+  await new Promise(resolve => setImmediate(resolve));
+
   try {
-    execSync(`tar -xf "${zipFilePath}" -C "${destDir}"`, { stdio: 'pipe' });
+    await execFileAsync('tar', ['-xf', zipFilePath, '-C', destDir], { windowsHide: true });
+    return;
   } catch {
-    const safeZip = String(zipFilePath).replace(/'/g, "''");
-    const safeDest = String(destDir).replace(/'/g, "''");
-    execSync(
-      `powershell -NoProfile -ExecutionPolicy Bypass -Command "Add-Type -AssemblyName System.IO.Compression.FileSystem; if (Test-Path -LiteralPath '${safeDest}') { Remove-Item -LiteralPath '${safeDest}' -Recurse -Force }; [System.IO.Compression.ZipFile]::ExtractToDirectory('${safeZip}', '${safeDest}')"`,
-      { stdio: 'pipe' }
-    );
+    // Windows Server 2016-on nincs bsdtar, vagy átmeneti fájlzár történt -> .NET fallback
   }
+
+  const safeZip = String(zipFilePath).replace(/'/g, "''");
+  const safeDest = String(destDir).replace(/'/g, "''");
+  const psScript = [
+    'Add-Type -AssemblyName System.IO.Compression',
+    'Add-Type -AssemblyName System.IO.Compression.FileSystem',
+    `$src = '${safeZip}'`,
+    `$dst = '${safeDest}'`,
+    '$delays = @(150, 300, 500, 800, 1200)',
+    '$done = $false',
+    '$lastErr = $null',
+    'for ($i = 0; $i -le $delays.Length; $i++) {',
+    '  try {',
+    '    if (Test-Path -LiteralPath $dst) { Remove-Item -LiteralPath $dst -Recurse -Force }',
+    '    New-Item -ItemType Directory -Path $dst -Force | Out-Null',
+    '    $share = [System.IO.FileShare]::ReadWrite -bor [System.IO.FileShare]::Delete',
+    '    $fs = [System.IO.File]::Open($src, [System.IO.FileMode]::Open, [System.IO.FileAccess]::Read, $share)',
+    '    try {',
+    '      $za = New-Object System.IO.Compression.ZipArchive($fs, [System.IO.Compression.ZipArchiveMode]::Read)',
+    '      try {',
+    '        [System.IO.Compression.ZipFileExtensions]::ExtractToDirectory($za, $dst)',
+    '      } finally { $za.Dispose() }',
+    '    } finally { $fs.Dispose() }',
+    '    $done = $true',
+    '    break',
+    '  } catch {',
+    '    $lastErr = $_',
+    '    if ($i -lt $delays.Length) { Start-Sleep -Milliseconds $delays[$i] }',
+    '  }',
+    '}',
+    'if (-not $done) { throw $lastErr }'
+  ].join('; ');
+
+  await execFileAsync('powershell', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', psScript], {
+    windowsHide: true,
+    maxBuffer: 10 * 1024 * 1024
+  });
 }
 
 /**
@@ -447,10 +488,12 @@ function sortSiblingGroup(items) {
 }
 
 /**
- * Teszt- vagy mappacsomag (.zip) additív importálása a megadott célmappába.
- * A meglévő teszteket, diákokat és dolgozateredményeket EGYÁLTALÁN NEM módosítja!
+ * Teszt- vagy mappacsomag (.zip) importálása a megadott célmappába.
+ * A meglévő dolgozateredményeket EGYÁLTALÁN NEM módosítja!
+ * - conflictMode === 'ask': névütközés esetén 409 IMPORT_CONFLICT hibát dob a pontos ütköző tesztekkel, 0 DB-írással.
+ * - conflictMode === 'overwrite': a titleOverrides szerinti névvel importál; azonos névnél felülír, új névnél létrehoz.
  */
-function importQuizPackage(zipFilePath, { targetFolderId = null } = {}) {
+async function importQuizPackage(zipFilePath, { targetFolderId = null, conflictMode = 'overwrite', titleOverrides = null } = {}) {
   if (!zipFilePath || !fs.existsSync(zipFilePath)) {
     throw Object.assign(new Error('A feltöltött csomagfájl nem található!'), { status: 400 });
   }
@@ -472,7 +515,7 @@ function importQuizPackage(zipFilePath, { targetFolderId = null } = {}) {
   const createdFolderIds = [];
 
   try {
-    extractZipSafe(zipFilePath, tempExtractDir);
+    await extractZipSafe(zipFilePath, tempExtractDir);
 
     const manifestPath = path.join(tempExtractDir, 'manifest.json');
     if (!fs.existsSync(manifestPath)) {
@@ -595,49 +638,155 @@ function importQuizPackage(zipFilePath, { targetFolderId = null } = {}) {
       childrenByParentKey.get(pKey).push(fItem);
     }
 
+    const findExistingFolderStmt = db.prepare(`
+      SELECT id, name FROM quiz_folders
+      WHERE (parent_id = ? OR (? IS NULL AND parent_id IS NULL))
+        AND TRIM(name) = ?
+      ORDER BY id ASC
+      LIMIT 1
+    `);
+    const findExistingQuizStmt = db.prepare(`
+      SELECT id, title FROM quizzes
+      WHERE COALESCE(is_deleted, 0) = 0
+        AND (folder_id = ? OR (? IS NULL AND folder_id IS NULL))
+        AND TRIM(title) = ?
+      ORDER BY id ASC
+      LIMIT 1
+    `);
+    const listExistingTitlesInFolderStmt = db.prepare(`
+      SELECT TRIM(title) AS title FROM quizzes
+      WHERE COALESCE(is_deleted, 0) = 0
+        AND (folder_id = ? OR (? IS NULL AND folder_id IS NULL))
+    `);
+
+    const overridesMap = (titleOverrides && typeof titleOverrides === 'object') ? titleOverrides : {};
+    const getEffectiveTitle = (qPkg, origIndex) => {
+      const overrideVal = overridesMap[String(origIndex)];
+      if (typeof overrideVal === 'string' && overrideVal.trim()) {
+        return overrideVal.trim();
+      }
+      return String(qPkg.title || 'Importált teszt').trim();
+    };
+
+    // Ha conflictMode === 'ask', előzetesen (DB-írás nélkül) ellenőrizzük, van-e azonos nevű teszt a célmappában
+    if (conflictMode === 'ask') {
+      const simFolderKeyToDbId = new Map();
+      const simFolderKeyToLabel = new Map();
+      const simulateFolders = (parentKey, parentDbId, pathParts) => {
+        const rawChildren = childrenByParentKey.get(parentKey) || [];
+        const sortedChildren = sortSiblingGroup(rawChildren);
+        for (const fItem of sortedChildren) {
+          const folderName = String(fItem.name || 'Importált mappa').trim();
+          const nextParts = [...pathParts, folderName];
+          simFolderKeyToLabel.set(fItem.key, nextParts.join(' / '));
+          const existingFolder = parentDbId !== undefined
+            ? findExistingFolderStmt.get(parentDbId, parentDbId, folderName)
+            : null;
+          if (existingFolder) {
+            simFolderKeyToDbId.set(fItem.key, existingFolder.id);
+            simulateFolders(fItem.key, existingFolder.id, nextParts);
+          } else {
+            // Új mappa jönne létre -> benne biztosan nincs még meglévő teszt
+            simFolderKeyToDbId.set(fItem.key, undefined);
+            simulateFolders(fItem.key, undefined, nextParts);
+          }
+        }
+      };
+      simulateFolders('__ROOT__', normalizedTargetFolderId, []);
+
+      const conflicts = [];
+      manifest.quizzes.forEach((qPkg, origIdx) => {
+        const fKey = (qPkg.folderKey !== null && qPkg.folderKey !== undefined && qPkg.folderKey !== '') ? qPkg.folderKey : '__ROOT__';
+        const targetDbFolderId = fKey === '__ROOT__'
+          ? normalizedTargetFolderId
+          : simFolderKeyToDbId.get(fKey);
+
+        if (targetDbFolderId === undefined) return; // Új mappába kerül, nem ütközhet
+
+        const effectiveTitle = getEffectiveTitle(qPkg, origIdx);
+        const existingQuiz = findExistingQuizStmt.get(targetDbFolderId, targetDbFolderId, effectiveTitle);
+        if (existingQuiz) {
+          const existingTitles = listExistingTitlesInFolderStmt
+            .all(targetDbFolderId, targetDbFolderId)
+            .map(r => r.title)
+            .filter(Boolean);
+          conflicts.push({
+            quizIndex: origIdx,
+            originalTitle: String(qPkg.title || 'Importált teszt').trim(),
+            effectiveTitle,
+            folderLabel: fKey === '__ROOT__' ? '' : (simFolderKeyToLabel.get(fKey) || ''),
+            existingQuizId: existingQuiz.id,
+            existingTitlesInFolder: existingTitles
+          });
+        }
+      });
+
+      if (conflicts.length > 0) {
+        throw Object.assign(
+          new Error('Figyelj, mert ebben a mappában már létezik ilyen nevű teszt!'),
+          { status: 409, code: 'IMPORT_CONFLICT', conflicts }
+        );
+      }
+    }
+
     const updateFolderSortStmt = db.prepare('UPDATE quiz_folders SET sort_order = ? WHERE id = ?');
     const createFolderSubtree = (parentKey, parentDbId, isInsideImportedTree) => {
       const rawChildren = childrenByParentKey.get(parentKey) || [];
       const sortedChildren = sortSiblingGroup(rawChildren);
       sortedChildren.forEach((fItem, idx) => {
-        const createdFolder = quizRepo.createFolder({
-          name: String(fItem.name || 'Importált mappa').trim(),
-          parent_id: parentDbId
-        });
-        folderKeyToNewId.set(fItem.key, createdFolder.id);
-        createdFolderIds.push(createdFolder.id);
+        const folderName = String(fItem.name || 'Importált mappa').trim();
+        const existingFolder = findExistingFolderStmt.get(parentDbId, parentDbId, folderName);
+        let folderId;
+        let isNewlyCreated = false;
 
-        // Csak az importált mappafán BELÜLI almappákra állítjuk be a testvérpozíciót (a célmappa meglévő elemeit nem bántjuk)
-        if (isInsideImportedTree) {
-          updateFolderSortStmt.run(idx + 1, createdFolder.id);
+        if (existingFolder) {
+          folderId = existingFolder.id;
+        } else {
+          const createdFolder = quizRepo.createFolder({
+            name: folderName,
+            parent_id: parentDbId
+          });
+          folderId = createdFolder.id;
+          createdFolderIds.push(folderId);
+          isNewlyCreated = true;
         }
 
-        createFolderSubtree(fItem.key, createdFolder.id, true);
+        folderKeyToNewId.set(fItem.key, folderId);
+
+        // Csak az újonnan létrehozott almappákra állítjuk be a testvérpozíciót (a meglévő mappák sorrendjét nem bántjuk)
+        if (isInsideImportedTree && isNewlyCreated) {
+          updateFolderSortStmt.run(idx + 1, folderId);
+        }
+
+        createFolderSubtree(fItem.key, folderId, true);
       });
     };
 
     createFolderSubtree('__ROOT__', normalizedTargetFolderId, false);
 
-    // 2. Tesztek csoportosítása célmappa-kulcs szerint és létrehozása pontos testvérsorrenddel (ZIP-01)
-    const quizzesByFolderKey = new Map(); // folderKey || '__ROOT__' -> qPkg[]
-    for (const qPkg of manifest.quizzes) {
+    // 2. Tesztek csoportosítása célmappa-kulcs szerint:
+    // Ha a célmappában már létezik azonos című teszt, azt felülírjuk (frissítjük), különben újat hozunk létre.
+    const quizzesByFolderKey = new Map(); // folderKey || '__ROOT__' -> { qPkg, origIdx }[]
+    manifest.quizzes.forEach((qPkg, origIdx) => {
       const fKey = (qPkg.folderKey !== null && qPkg.folderKey !== undefined && qPkg.folderKey !== '') ? qPkg.folderKey : '__ROOT__';
       if (!quizzesByFolderKey.has(fKey)) quizzesByFolderKey.set(fKey, []);
-      quizzesByFolderKey.get(fKey).push(qPkg);
-    }
+      quizzesByFolderKey.get(fKey).push({ qPkg, origIdx, siblingPosition: qPkg.siblingPosition, sort_order: qPkg.sort_order });
+    });
 
     const updateQuizSortStmt = db.prepare('UPDATE quizzes SET sort_order = ? WHERE id = ?');
     const importedQuizzes = [];
+    let createdQuizzesCount = 0;
+    let updatedQuizzesCount = 0;
 
-    for (const [fKey, groupQuizzes] of quizzesByFolderKey.entries()) {
+    for (const [fKey, groupEntries] of quizzesByFolderKey.entries()) {
       const isInsideImportedFolder = fKey !== '__ROOT__' && folderKeyToNewId.has(fKey);
       const targetQuizFolderId = isInsideImportedFolder
         ? folderKeyToNewId.get(fKey)
         : normalizedTargetFolderId;
 
-      const sortedGroup = sortSiblingGroup(groupQuizzes);
+      const sortedGroup = sortSiblingGroup(groupEntries);
 
-      sortedGroup.forEach((qPkg, idx) => {
+      sortedGroup.forEach(({ qPkg, origIdx }, idx) => {
         const preparedQuestions = (Array.isArray(qPkg.questions) ? qPkg.questions : []).map((q, qIdx) => {
           const assetToTempMap = new Map();
           let tempMainUrl = null;
@@ -673,27 +822,39 @@ function importQuizPackage(zipFilePath, { targetFolderId = null } = {}) {
           };
         });
 
-        const createdQuiz = quizRepo.createQuiz({
+        const quizTitle = getEffectiveTitle(qPkg, origIdx);
+        const quizPayload = {
           subject_id: resolveSubjectId(qPkg),
           folder_id: targetQuizFolderId,
-          title: String(qPkg.title || 'Importált teszt').trim(),
+          title: quizTitle,
           subject_grade: String(qPkg.subject_grade || '').trim(),
           default_time_limit_min: Number(qPkg.default_time_limit_min) || 0,
           questions: preparedQuestions
-        });
-        createdQuizIds.push(createdQuiz.id);
+        };
 
-        // Csak az importált mappafán BELÜLI tesztekre állítjuk be az 1..M sorrendet
-        if (isInsideImportedFolder) {
-          updateQuizSortStmt.run(idx + 1, createdQuiz.id);
+        const existingQuiz = findExistingQuizStmt.get(targetQuizFolderId, targetQuizFolderId, quizTitle);
+        if (existingQuiz) {
+          const updatedQuiz = quizRepo.updateQuiz(existingQuiz.id, quizPayload);
+          updatedQuizzesCount++;
+          importedQuizzes.push({ id: updatedQuiz.id, title: updatedQuiz.title, action: 'updated' });
+        } else {
+          const createdQuiz = quizRepo.createQuiz(quizPayload);
+          createdQuizIds.push(createdQuiz.id);
+          createdQuizzesCount++;
+
+          // Csak az importált mappafán BELÜLI újonnan létrehozott tesztekre állítjuk be az 1..M sorrendet
+          if (isInsideImportedFolder) {
+            updateQuizSortStmt.run(idx + 1, createdQuiz.id);
+          }
+
+          importedQuizzes.push({ id: createdQuiz.id, title: createdQuiz.title, action: 'created' });
         }
-
-        importedQuizzes.push({ id: createdQuiz.id, title: createdQuiz.title });
       });
     }
 
     return {
-      importedQuizzesCount: importedQuizzes.length,
+      importedQuizzesCount: createdQuizzesCount,
+      updatedQuizzesCount,
       importedFoldersCount: createdFolderIds.length,
       quizzes: importedQuizzes
     };

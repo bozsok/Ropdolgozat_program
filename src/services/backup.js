@@ -1,6 +1,6 @@
 const fs = require('fs');
 const path = require('path');
-const { execSync } = require('child_process');
+const { execFileSync } = require('child_process');
 const Database = require('better-sqlite3');
 const archiver = require('archiver');
 const db = require('../db/init');
@@ -89,16 +89,45 @@ function restoreSystemBackup(zipFilePath) {
   fs.mkdirSync(tempExtractDir, { recursive: true });
 
   try {
-    // 1. Kicsomagolás (beépített bsdtar vagy .NET ZipFile PowerShell fallback - kiterjesztéstől függetlenül, Windows Server 2016 kompatibilis!)
+    // 1. Kicsomagolás (beépített bsdtar vagy fájlmegosztás-tűrő .NET ZipArchive PowerShell fallback - Windows Server 2016 kompatibilis!)
     try {
-      execSync(`tar -xf "${zipFilePath}" -C "${tempExtractDir}"`, { stdio: 'pipe' });
+      execFileSync('tar', ['-xf', zipFilePath, '-C', tempExtractDir], { stdio: 'pipe', windowsHide: true });
     } catch {
       const safeZip = String(zipFilePath).replace(/'/g, "''");
       const safeDest = String(tempExtractDir).replace(/'/g, "''");
-      execSync(
-        `powershell -NoProfile -ExecutionPolicy Bypass -Command "Add-Type -AssemblyName System.IO.Compression.FileSystem; if (Test-Path -LiteralPath '${safeDest}') { Remove-Item -LiteralPath '${safeDest}' -Recurse -Force }; [System.IO.Compression.ZipFile]::ExtractToDirectory('${safeZip}', '${safeDest}')"`,
-        { stdio: 'pipe' }
-      );
+      const psScript = [
+        'Add-Type -AssemblyName System.IO.Compression',
+        'Add-Type -AssemblyName System.IO.Compression.FileSystem',
+        `$src = '${safeZip}'`,
+        `$dst = '${safeDest}'`,
+        '$delays = @(150, 300, 500, 800, 1200)',
+        '$done = $false',
+        '$lastErr = $null',
+        'for ($i = 0; $i -le $delays.Length; $i++) {',
+        '  try {',
+        '    if (Test-Path -LiteralPath $dst) { Remove-Item -LiteralPath $dst -Recurse -Force }',
+        '    New-Item -ItemType Directory -Path $dst -Force | Out-Null',
+        '    $share = [System.IO.FileShare]::ReadWrite -bor [System.IO.FileShare]::Delete',
+        '    $fs = [System.IO.File]::Open($src, [System.IO.FileMode]::Open, [System.IO.FileAccess]::Read, $share)',
+        '    try {',
+        '      $za = New-Object System.IO.Compression.ZipArchive($fs, [System.IO.Compression.ZipArchiveMode]::Read)',
+        '      try {',
+        '        [System.IO.Compression.ZipFileExtensions]::ExtractToDirectory($za, $dst)',
+        '      } finally { $za.Dispose() }',
+        '    } finally { $fs.Dispose() }',
+        '    $done = $true',
+        '    break',
+        '  } catch {',
+        '    $lastErr = $_',
+        '    if ($i -lt $delays.Length) { Start-Sleep -Milliseconds $delays[$i] }',
+        '  }',
+        '}',
+        'if (-not $done) { throw $lastErr }'
+      ].join('; ');
+      execFileSync('powershell', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', psScript], {
+        stdio: 'pipe',
+        windowsHide: true
+      });
     }
 
     // 2. ropdolgozat.db felderítése a kicsomagolt állományban

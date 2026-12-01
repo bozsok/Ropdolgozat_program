@@ -643,22 +643,39 @@ router.get('/admin/quiz-folders/:id/export', requireAdminAuth, async (req, res) 
 });
 
 // Hordozható teszt- vagy mappacsomag (.zip) additív importálása (a meglévő eredményeket NEM érinti!)
-router.post('/admin/quizzes/import-package', requireAdminAuth, uploadBackup.single('package'), (req, res) => {
+router.post('/admin/quizzes/import-package', requireAdminAuth, uploadBackup.single('package'), async (req, res) => {
   if (!req.file) {
     return res.status(400).json({ error: 'Nem érkezett tesztcsomag (.zip) fájl!' });
   }
   try {
     const targetFolderId = req.body && req.body.folderId !== undefined ? req.body.folderId : null;
-    const result = quizTransfer.importQuizPackage(req.file.path, { targetFolderId });
+    const conflictMode = (req.body && req.body.conflictMode === 'ask') ? 'ask' : 'overwrite';
+    let titleOverrides = null;
+    if (req.body && typeof req.body.titleOverrides === 'string' && req.body.titleOverrides.trim()) {
+      try {
+        titleOverrides = JSON.parse(req.body.titleOverrides);
+      } catch {
+        return res.status(400).json({ error: 'Érvénytelen átnevezési paraméter (titleOverrides)!' });
+      }
+    }
+    const result = await quizTransfer.importQuizPackage(req.file.path, { targetFolderId, conflictMode, titleOverrides });
     const parts = [];
-    if (result.importedFoldersCount > 0) parts.push(`${result.importedFoldersCount} mappa`);
-    parts.push(`${result.importedQuizzesCount} teszt`);
+    if (result.importedFoldersCount > 0) parts.push(`${result.importedFoldersCount} új mappa létrehozva`);
+    if (result.importedQuizzesCount > 0) parts.push(`${result.importedQuizzesCount} új teszt hozzáadva`);
+    if (result.updatedQuizzesCount > 0) parts.push(`${result.updatedQuizzesCount} meglévő teszt frissítve (felülírva)`);
     res.json({
       success: true,
       ...result,
-      message: `Sikeres importálás: ${parts.join(' és ')} hozzáadva (a meglévő eredmények érintetlenek maradtak).`
+      message: `Sikeres importálás: ${parts.join(', ') || '0 változás'} (a meglévő eredmények érintetlenek maradtak).`
     });
   } catch (err) {
+    if (err && err.code === 'IMPORT_CONFLICT') {
+      return res.status(409).json({
+        error: err.message,
+        code: 'IMPORT_CONFLICT',
+        conflicts: Array.isArray(err.conflicts) ? err.conflicts : []
+      });
+    }
     res.status(getRepoErrorHttpStatus(err)).json({ error: err.message, code: err && err.code ? err.code : undefined });
   } finally {
     try {
@@ -2141,12 +2158,13 @@ router.post('/admin/settings/reset', requireAdminAuth, (req, res) => {
 });
 
 // Teljes rendszermentés visszaállítása (Admin)
-router.post('/admin/restore', requireAdminAuth, uploadBackup.single('backupFile'), (req, res) => {
+router.post('/admin/restore', requireAdminAuth, uploadBackup.single('backupFile'), async (req, res) => {
   if (!req.file) {
     return res.status(400).json({ error: 'Nincs kijelölt feltöltendő mentésfájl!' });
   }
   const uploadedPath = req.file.path;
   try {
+    await new Promise(resolve => setImmediate(resolve));
     backup.restoreSystemBackup(uploadedPath);
     try {
       if (fs.existsSync(uploadedPath)) fs.unlinkSync(uploadedPath);

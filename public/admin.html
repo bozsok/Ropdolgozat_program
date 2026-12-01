@@ -1508,6 +1508,25 @@
     </div>
   </div>
 
+  <!-- Tesztcsomag import névütközés Modal -->
+  <div id="modal-import-quiz-conflict" class="modal-backdrop">
+    <div class="modal-window" style="max-width: 520px;">
+      <div class="card-header">
+        <h3 class="card-title" style="color: var(--danger);">⚠️ Már létezik ilyen nevű teszt</h3>
+      </div>
+      <div style="padding: 14px 0; color: var(--text-main); font-size: 0.95rem; line-height: 1.5;">
+        <p id="import-conflict-desc" style="margin: 0 0 12px 0;">
+          Figyelj, mert ebben a mappában már létezik ilyen nevű teszt! Ha átírod a nevét, <strong>új tesztként</strong> jön létre; ha változatlanul hagyod, a meglévő teszt <strong>felülírásra kerül</strong> (a korábbi dolgozatok eredményei megmaradnak).
+        </p>
+        <div id="import-conflict-list" style="display: flex; flex-direction: column; gap: 12px;"></div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" id="btn-cancel-import-conflict" class="btn btn-secondary">Mégse</button>
+        <button type="button" id="btn-confirm-import-conflict" class="btn btn-danger">Felülírás és importálás</button>
+      </div>
+    </div>
+  </div>
+
   <!-- Teszt Áthelyezése Modal -->
   <div id="modal-move-quiz" class="modal-backdrop">
     <div class="modal-window" style="max-width: 480px;">

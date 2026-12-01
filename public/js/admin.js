@@ -2504,9 +2504,172 @@
     }
   }
 
-  // Hordozható teszt- és mappacsomag (.zip) additív importálása az aktuális mappába (eredmények megőrzésével)
+  // Hordozható teszt- és mappacsomag (.zip) importálása az aktuális mappába (konfliktus-modallal és eredmények megőrzésével)
   const btnImportQuizPackage = document.getElementById('btn-import-quiz-package');
   const inputImportQuizPackage = document.getElementById('input-import-quiz-package');
+  const modalImportConflict = document.getElementById('modal-import-quiz-conflict');
+  const importConflictList = document.getElementById('import-conflict-list');
+  const importConflictDesc = document.getElementById('import-conflict-desc');
+  const btnCancelImportConflict = document.getElementById('btn-cancel-import-conflict');
+  const btnConfirmImportConflict = document.getElementById('btn-confirm-import-conflict');
+
+  let pendingImportPackageState = null; // { file, folderId, conflicts }
+
+  function updateImportConflictButtonState() {
+    if (!importConflictList || !btnConfirmImportConflict || !pendingImportPackageState) return;
+    const inputs = Array.from(importConflictList.querySelectorAll('.import-conflict-input'));
+    let hasEmpty = false;
+    let hasCollision = false;
+
+    inputs.forEach(inp => {
+      const val = inp.value.trim();
+      const idx = Number(inp.dataset.conflictPos);
+      const conflictItem = pendingImportPackageState.conflicts[idx];
+      const existingSet = new Set((conflictItem && Array.isArray(conflictItem.existingTitlesInFolder)) ? conflictItem.existingTitlesInFolder : []);
+      const badgeEl = inp.parentElement ? inp.parentElement.querySelector('.import-conflict-status') : null;
+
+      if (!val) {
+        hasEmpty = true;
+        if (badgeEl) {
+          badgeEl.textContent = 'A teszt neve nem lehet üres!';
+          badgeEl.style.color = 'var(--danger)';
+        }
+      } else if (existingSet.has(val)) {
+        hasCollision = true;
+        if (badgeEl) {
+          badgeEl.textContent = 'Meglévő teszt felülírása';
+          badgeEl.style.color = 'var(--danger)';
+        }
+      } else {
+        if (badgeEl) {
+          badgeEl.textContent = 'Új tesztként jön létre';
+          badgeEl.style.color = 'var(--success)';
+        }
+      }
+    });
+
+    btnConfirmImportConflict.disabled = hasEmpty;
+    if (hasCollision) {
+      btnConfirmImportConflict.classList.remove('btn-success');
+      btnConfirmImportConflict.classList.add('btn-danger');
+      btnConfirmImportConflict.textContent = 'Felülírás és importálás';
+    } else {
+      btnConfirmImportConflict.classList.remove('btn-danger');
+      btnConfirmImportConflict.classList.add('btn-success');
+      btnConfirmImportConflict.textContent = 'Importálás újként';
+    }
+  }
+
+  function openImportConflictModal(file, folderId, conflicts) {
+    pendingImportPackageState = { file, folderId, conflicts };
+    if (importConflictDesc) {
+      importConflictDesc.innerHTML = conflicts.length === 1
+        ? 'Figyelj, mert ebben a mappában már létezik ilyen nevű teszt! Ha átírod a nevét, <strong>új tesztként</strong> jön létre; ha változatlanul hagyod, a meglévő teszt <strong>felülírásra kerül</strong> (a korábbi dolgozatok eredményei megmaradnak).'
+        : `Figyelj, mert ebben a mappában már létezik <strong>${conflicts.length} azonos nevű teszt</strong>! Amelyik nevét átírod, új tesztként jön létre; amelyiket változatlanul hagyod, felülírásra kerül (a korábbi eredmények megmaradnak).`;
+    }
+
+    if (importConflictList) {
+      importConflictList.innerHTML = conflicts.map((c, idx) => `
+        <div class="form-group" style="margin-bottom: 0;">
+          ${c.folderLabel ? `<label class="form-label" style="font-size: 0.85rem; color: var(--text-muted);">Mappa: ${escapeHtml(c.folderLabel)}</label>` : ''}
+          <input type="text" class="form-control import-conflict-input" data-conflict-pos="${idx}" data-quiz-index="${c.quizIndex}" value="${escapeHtml(c.effectiveTitle)}" autocomplete="off">
+          <div class="import-conflict-status" style="font-size: 0.82rem; font-weight: 600; margin-top: 4px;"></div>
+        </div>
+      `).join('');
+
+      const inputs = Array.from(importConflictList.querySelectorAll('.import-conflict-input'));
+      inputs.forEach(inp => {
+        inp.addEventListener('input', updateImportConflictButtonState);
+        inp.addEventListener('keydown', (e) => {
+          if (e.key === 'Enter' && !btnConfirmImportConflict.disabled) {
+            e.preventDefault();
+            btnConfirmImportConflict.click();
+          }
+        });
+      });
+
+      updateImportConflictButtonState();
+      openModal('modal-import-quiz-conflict');
+
+      if (inputs[0]) {
+        setTimeout(() => {
+          inputs[0].focus();
+          inputs[0].select();
+        }, 30);
+      }
+    }
+  }
+
+  async function submitQuizPackageImport(file, folderId, conflictMode, titleOverrides) {
+    if (btnImportQuizPackage) btnImportQuizPackage.disabled = true;
+    if (btnConfirmImportConflict) btnConfirmImportConflict.disabled = true;
+    try {
+      const formData = new FormData();
+      formData.append('package', file);
+      formData.append('conflictMode', conflictMode);
+      if (folderId !== null && folderId !== undefined) {
+        formData.append('folderId', String(folderId));
+      }
+      if (titleOverrides && Object.keys(titleOverrides).length > 0) {
+        formData.append('titleOverrides', JSON.stringify(titleOverrides));
+      }
+
+      const res = await fetch('/api/admin/quizzes/import-package', {
+        method: 'POST',
+        body: formData
+      });
+      const data = await res.json();
+
+      if (res.status === 409 && data && data.code === 'IMPORT_CONFLICT' && Array.isArray(data.conflicts) && data.conflicts.length > 0) {
+        openImportConflictModal(file, folderId, data.conflicts);
+        return;
+      }
+
+      if (res.ok && data.success) {
+        closeModal('modal-import-quiz-conflict');
+        pendingImportPackageState = null;
+        showToast(data.message || 'Tesztcsomag sikeresen importálva!', 'success');
+        await loadQuizzes(currentFolderId);
+      } else {
+        closeModal('modal-import-quiz-conflict');
+        pendingImportPackageState = null;
+        showAdminAlert('⚠️ Importálási hiba', (data && data.error) || 'Nem sikerült importálni a tesztcsomagot!');
+      }
+    } catch (err) {
+      closeModal('modal-import-quiz-conflict');
+      pendingImportPackageState = null;
+      showAdminAlert('⚠️ Hálózati hiba', 'Hálózati hiba történt a tesztcsomag importálása közben!');
+    } finally {
+      if (btnImportQuizPackage) btnImportQuizPackage.disabled = false;
+      if (inputImportQuizPackage) inputImportQuizPackage.value = '';
+      if (pendingImportPackageState) {
+        updateImportConflictButtonState();
+      }
+    }
+  }
+
+  if (btnCancelImportConflict) {
+    btnCancelImportConflict.addEventListener('click', () => {
+      pendingImportPackageState = null;
+      closeModal('modal-import-quiz-conflict');
+    });
+  }
+
+  if (btnConfirmImportConflict) {
+    btnConfirmImportConflict.addEventListener('click', async () => {
+      if (!pendingImportPackageState || !importConflictList) return;
+      const overrides = {};
+      const inputs = Array.from(importConflictList.querySelectorAll('.import-conflict-input'));
+      for (const inp of inputs) {
+        const val = inp.value.trim();
+        if (!val) return;
+        overrides[String(inp.dataset.quizIndex)] = val;
+      }
+      const { file, folderId } = pendingImportPackageState;
+      await submitQuizPackageImport(file, folderId, 'overwrite', overrides);
+    });
+  }
+
   if (btnImportQuizPackage && inputImportQuizPackage) {
     btnImportQuizPackage.addEventListener('click', () => {
       inputImportQuizPackage.value = '';
@@ -2516,30 +2679,7 @@
     inputImportQuizPackage.addEventListener('change', async () => {
       const file = inputImportQuizPackage.files && inputImportQuizPackage.files[0];
       if (!file) return;
-      btnImportQuizPackage.disabled = true;
-      try {
-        const formData = new FormData();
-        formData.append('package', file);
-        if (currentFolderId !== null && currentFolderId !== undefined) {
-          formData.append('folderId', String(currentFolderId));
-        }
-        const res = await fetch('/api/admin/quizzes/import-package', {
-          method: 'POST',
-          body: formData
-        });
-        const data = await res.json();
-        if (res.ok && data.success) {
-          showToast(data.message || 'Tesztcsomag sikeresen importálva!', 'success');
-          await loadQuizzes(currentFolderId);
-        } else {
-          showAdminAlert('⚠️ Importálási hiba', (data && data.error) || 'Nem sikerült importálni a tesztcsomagot!');
-        }
-      } catch (err) {
-        showAdminAlert('⚠️ Hálózati hiba', 'Hálózati hiba történt a tesztcsomag importálása közben!');
-      } finally {
-        btnImportQuizPackage.disabled = false;
-        inputImportQuizPackage.value = '';
-      }
+      await submitQuizPackageImport(file, currentFolderId, 'ask', null);
     });
   }
 

@@ -4,6 +4,29 @@ Minden lényeges módosítás, hibajavítás és funkcióbővítés ebben a fáj
 
 ---
 
+## [1.37.20] – 2026-12-01
+
+### Windows Server 2016 fájlzár-biztos ZIP-import és interaktív névütközés-kezelő modal
+
+Éles Windows Server 2016 tesztcsomag-importálási hibajavítás és felhasználóbarát névütközés-kezelés (felülírás vagy átnevezés új tesztként), SQLite-sémamódosítás nélkül (`13700`).
+
+#### Javítva (Fixed)
+* **Windows Server 2016 fájlzár-hiba elhárítása tesztcsomag-importnál és mentés-visszaállításnál (`src/services/quizTransfer.js`, `src/services/backup.js`, `src/routes/api.js`):**
+  - **Fájlok:** [`src/services/quizTransfer.js`](file:///d:/dev/Röpdolgozat%20program/src/services/quizTransfer.js), [`src/services/backup.js`](file:///d:/dev/Röpdolgozat%20program/src/services/backup.js), [`src/routes/api.js`](file:///d:/dev/Röpdolgozat%20program/src/routes/api.js)
+  - A `quizTransfer.importQuizPackage()` és az `extractZipSafe()` aszinkron (`execFileAsync`) lett, a kicsomagolás előtt `setImmediate` event-loop engedéssel, hogy a `multer` `WriteStream` biztosan lezárhassa a fájlleírót Windows alatt.
+  - A Windows Server 2016 `.NET` kicsomagoló a merev `ZipFile::ExtractToDirectory` helyett **`FileStream` (`FileShare.ReadWrite | FileShare.Delete`) + `ZipArchive` + `ZipFileExtensions::ExtractToDirectory`** megoldást és 5 fokozatos újrapróbálást (150–1200 ms) használ, így nyitott fájlleíró vagy valós idejű vírusirtó mellett sem dob `IOException` fájlzár-hibát.
+
+#### Hozzáadva (Added)
+* **Interaktív névütközés-kezelő modal tesztcsomag importálásakor (`src/services/quizTransfer.js`, `src/routes/api.js`, `public/admin.html`, `public/js/admin.js`):**
+  - **Fájlok:** [`src/services/quizTransfer.js`](file:///d:/dev/Röpdolgozat%20program/src/services/quizTransfer.js), [`src/routes/api.js`](file:///d:/dev/Röpdolgozat%20program/src/routes/api.js), [`public/admin.html`](file:///d:/dev/Röpdolgozat%20program/public/admin.html), [`public/js/admin.js`](file:///d:/dev/Röpdolgozat%20program/public/js/admin.js)
+  - Importáláskor a rendszer előzetesen ellenőrzi (`conflictMode=ask`), hogy az aktuális célmappában létezik-e már azonos nevű teszt (`409 IMPORT_CONFLICT`, adatbázis-módosítás nélkül).
+  - Névütközés esetén figyelmeztető modal ablak jelenik meg a pontos, automatikusan kijelölt tesztnévvel:
+    - Változatlan (vagy a mappában szintén már létező) névnél a megerősítő gomb **piros** (**„Felülírás és importálás”**), és a meglévő teszt kérdéseit, valamint képeit frissíti a korábbi dolgozateredmények teljes megőrzésével.
+    - Új névre átírva a gomb azonnal **zöldre** vált (**„Importálás újként”**), és új tesztként hozza létre az importált feladatsort; a **Mégse** gomb megszakítja a műveletet.
+  - Mappacsomag importálásakor az azonos nevű mappák nem duplikálódnak, a rendszer a meglévő mappába importál.
+
+---
+
 ## [1.37.19] – 2026-11-27
 
 ### Dolgozat-exportálások megújítása: beágyazott képek, sorszámozott hover-nézet és tiszta A4 nyomtatás
