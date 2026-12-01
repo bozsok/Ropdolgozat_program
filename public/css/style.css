@@ -1129,6 +1129,8 @@ h5 {
   display: inline-flex;
   align-items: center;
   gap: 6px;
+  min-height: 38px;
+  box-sizing: border-box;
   padding: 6px 14px;
   border-radius: 9999px;
   font-size: 0.82rem;
@@ -3126,6 +3128,8 @@ body.modal-open {
   display: inline-flex;
   align-items: center;
   gap: 8px;
+  min-height: 38px;
+  box-sizing: border-box;
   padding: 8px 16px;
   border-radius: 9999px;
   background-color: var(--surface-high);
@@ -3796,7 +3800,8 @@ body.modal-open {
 }
 
 #pc-badge.quiz-user-pill,
-#entry-pc-badge.quiz-user-pill {
+#entry-pc-badge.quiz-user-pill,
+#admin-workstation-badge.quiz-user-pill {
   padding: 5px 14px;
 }
 
@@ -3822,6 +3827,8 @@ body.modal-open {
   display: inline-flex;
   align-items: center;
   gap: 6px;
+  min-height: 38px;
+  box-sizing: border-box;
   padding: 6px 14px;
   border-radius: 9999px;
   background-color: var(--primary-light);
@@ -3834,6 +3841,8 @@ body.modal-open {
   display: inline-flex;
   align-items: center;
   gap: 6px;
+  min-height: 38px;
+  box-sizing: border-box;
   padding: 6px 14px;
   border-radius: 9999px;
   border: 1px solid transparent;

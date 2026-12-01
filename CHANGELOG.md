@@ -21,6 +21,11 @@ Opcionális osztály-szintű belépési korlátozás a téves osztályválasztá
   - A kiválasztott tantárgyhoz tartozó aktív dolgozat(ok) alapján az `Osztályod` legördülőben kizárólag az engedélyezett osztályok jelennek meg (egyetlen engedélyezett osztály esetén automatikus kiválasztással).
   - A lista a `session:started` és `session:finished` Socket.io eseményekre oldalfrissítés nélkül, valós időben frissül, a párhuzamosan futó más tantárgyak (pl. *Fejlesztő foglalkozás*) pedig teljesen elkülönítve működnek.
 
+#### Javítva (Fixed)
+* **Fejléc-gombok és kapszulák egységes magassága a tanári és a belépő felületen (`public/css/style.css`):**
+  - **Fájl:** [`public/css/style.css`](file:///d:/dev/Röpdolgozat%20program/public/css/style.css)
+  - A tanári felület **„Kilépés”** gombja (`.admin-btn-logout`), a belépő képernyő **„Tanári belépés”** gombja (`.top-pill-btn`), valamint a diák tesztfelület időzítője és kilépés gombja (`.quiz-timer-pill`, `.quiz-exit-btn`) egységes `min-height: 38px; box-sizing: border-box;` beállítást kapott, az `#admin-workstation-badge` kapszula pedig szimmetrikus `padding: 5px 14px`-t, így minden fejlécelem pixelre pontosan azonos magasságú.
+
 ---
 
 ## [1.37.20] – 2026-12-01
