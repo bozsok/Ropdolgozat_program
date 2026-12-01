@@ -16,6 +16,11 @@ Minden lényeges módosítás, hibajavítás és funkcióbővítés ebben a fáj
   - A `quizTransfer.importQuizPackage()` és az `extractZipSafe()` aszinkron (`execFileAsync`) lett, a kicsomagolás előtt `setImmediate` event-loop engedéssel, hogy a `multer` `WriteStream` biztosan lezárhassa a fájlleírót Windows alatt.
   - A Windows Server 2016 `.NET` kicsomagoló a merev `ZipFile::ExtractToDirectory` helyett **`FileStream` (`FileShare.ReadWrite | FileShare.Delete`) + `ZipArchive` + `ZipFileExtensions::ExtractToDirectory`** megoldást és 5 fokozatos újrapróbálást (150–1200 ms) használ, így nyitott fájlleíró vagy valós idejű vírusirtó mellett sem dob `IOException` fájlzár-hibát.
 
+* **Diák tesztfelület fejléc-kapszulák egységes magassága és haladási sáv 2 px-es ugrásának megszüntetése (`public/css/style.css`):**
+  - **Fájl:** [`public/css/style.css`](file:///d:/dev/Röpdolgozat%20program/public/css/style.css)
+  - A `.quiz-user-pill` egységes `min-height: 38px; box-sizing: border-box;` beállítást kapott (a bal oldali `#pc-badge` és `#entry-pc-badge` pedig szimmetrikus `padding: 5px 14px`-t), így a bal oldali *Diák munkaállomás* és a jobb oldali tanulónév kapszula pixelre pontosan azonos magasságú.
+  - A `.quiz-metric-score` alapállapotban is megkapta a `border: 1px solid transparent; box-sizing: border-box;` keretet, így az „Ellenőrzés” gombra kattintáskor (amikor a `.grade-1`–`.grade-5` keret megjelenik) a felső haladási sáv már egyetlen pixelt sem mozdul el.
+
 #### Hozzáadva (Added)
 * **Interaktív névütközés-kezelő modal tesztcsomag importálásakor (`src/services/quizTransfer.js`, `src/routes/api.js`, `public/admin.html`, `public/js/admin.js`):**
   - **Fájlok:** [`src/services/quizTransfer.js`](file:///d:/dev/Röpdolgozat%20program/src/services/quizTransfer.js), [`src/routes/api.js`](file:///d:/dev/Röpdolgozat%20program/src/routes/api.js), [`public/admin.html`](file:///d:/dev/Röpdolgozat%20program/public/admin.html), [`public/js/admin.js`](file:///d:/dev/Röpdolgozat%20program/public/js/admin.js)
