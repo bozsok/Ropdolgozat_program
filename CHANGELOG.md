@@ -25,6 +25,11 @@ Tanári értékelési és archiválási UX-fejlesztések, SQLite-sémamódosít�
     - Teljes értékelő csomag: `<ÉÉÉÉ-HH-NN> - <teszt neve>.zip`
     - Egyéni tanulói értékelőlapok a `.zip`-ben: `<tanuló neve> - <teszt neve>.html`
 
+#### Javítva (Fixed)
+* **„Összes” osztályra indított dolgozatnál téves osztálykorlátozás elhárítása (`src/db/sessionRepo.js`):**
+  - **Fájl:** [`src/db/sessionRepo.js`](file:///d:/dev/Röpdolgozat%20program/src/db/sessionRepo.js)
+  - A `getSessionById()` külön `configured_class_name` mezőben adja vissza a tanár által indításkor ténylegesen beállított `sessions.class_name` értéket, és a `joinSession()` már kizárólag ez alapján ellenőrzi az engedélyezett osztályokat — így `Összes` módban az első tanuló belépése után a többi párhuzamos osztály (pl. `8.b`, `8.c`) tanulói is gond nélkül csatlakozhatnak.
+
 ---
 
 ## [1.37.21] – 2026-12-01

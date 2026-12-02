@@ -233,6 +233,7 @@ function getSessionById(sessionId) {
   const stmt = db.prepare(`
     SELECT 
       s.*,
+      s.class_name AS configured_class_name,
       COALESCE(
         NULLIF(s.class_name, ''),
         (SELECT GROUP_CONCAT(DISTINCT st.class_name) FROM participants p2 JOIN students st ON st.id = p2.student_id WHERE p2.session_id = s.id),
@@ -513,9 +514,9 @@ function joinSession({ session_id, student_id, student_name, pc_number = null, t
   }
 
   // ÚJ RÉSZTVEVŐ REGISZTRÁCIÓJA
-  // Szerveroldali osztályszűkítés ellenőrzése: ha a tanár konkrét osztály(ok)ra indította a dolgozatot, más osztályos nem léphet be
+  // Szerveroldali osztályszűkítés ellenőrzése: KIZÁRÓLAG a tanár által indításkor beállított configured_class_name alapján!
   if (enforceClassRestriction && student_id) {
-    const allowedClasses = parseAllowedClasses(session.class_name);
+    const allowedClasses = parseAllowedClasses(session.configured_class_name);
     if (allowedClasses.length > 0) {
       const studentRow = db.prepare('SELECT class_name FROM students WHERE id = ?').get(student_id);
       if (studentRow && studentRow.class_name && !allowedClasses.includes(String(studentRow.class_name).trim())) {
