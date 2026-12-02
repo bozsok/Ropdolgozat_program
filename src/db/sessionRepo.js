@@ -1945,6 +1945,12 @@ function getParticipantDrafts(participantId) {
 function deleteSession(sessionId) {
   const session = db.prepare('SELECT id, status FROM sessions WHERE id = ?').get(sessionId);
   if (!session) throw new Error('A törlendő dolgozat nem található!');
+  if (session.status === 'ACTIVE') {
+    throw Object.assign(
+      new Error('Folyamatban lévő dolgozat nem törölhető! Előbb zárd le a dolgozatot.'),
+      { status: 400, code: 'ACTIVE_SESSION_DELETE_FORBIDDEN' }
+    );
+  }
 
   const tx = db.transaction(() => {
     db.prepare('DELETE FROM answer_drafts WHERE session_id = ?').run(sessionId);

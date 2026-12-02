@@ -676,6 +676,13 @@ router.post('/admin/quizzes/import-package', requireAdminAuth, uploadBackup.sing
         conflicts: Array.isArray(err.conflicts) ? err.conflicts : []
       });
     }
+    if (err && err.code === 'IMPORT_VALIDATION_ERRORS') {
+      return res.status(400).json({
+        error: err.message,
+        code: 'IMPORT_VALIDATION_ERRORS',
+        validationErrors: Array.isArray(err.validationErrors) ? err.validationErrors : []
+      });
+    }
     res.status(getRepoErrorHttpStatus(err)).json({ error: err.message, code: err && err.code ? err.code : undefined });
   } finally {
     try {

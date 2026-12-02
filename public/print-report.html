@@ -94,6 +94,7 @@
         }
 
         container.innerHTML = '';
+        const allOnePoint = questions.length > 0 && questions.every(q => Number(q.points) === 1);
         participants.forEach(p => {
           const page = document.createElement('div');
           page.className = 'print-page';
@@ -116,6 +117,7 @@
             <div class="print-score-box">
               <div class="print-score-main">${escapeHtml(p.total_points)} / ${escapeHtml(totalMaxPoints)} pont (${escapeHtml(p.percentage)}%)</div>
               <div class="print-score-grade">Érdemjegy: ${escapeHtml(p.gradeText)}</div>
+              ${allOnePoint ? '<div class="print-score-note">Minden helyes válasz 1 pontot, a hibás 0 pontot ér. Részpont (0,5 pont) adható.</div>' : ''}
             </div>
 
             <div class="print-questions-section">
@@ -128,9 +130,10 @@
                 const statusText = isCor ? '✓ Helyes' : (isPartial ? '◐ Részpontszám' : '✗ Hibás');
                 const submittedHtml = a ? renderAnswerDisplayHtml(a.submitted_answer, q.options || []) : '–';
                 const correctHtml = renderPrintCorrectAnswer(q);
+                const ptsSuffix = allOnePoint ? '' : ` (${q.points}p)`;
                 return `
                   <div class="print-question-item">
-                    <div class="print-q-title">${idx + 1}. ${formatCode(q.question_text)} (${q.points}p)</div>
+                    <div class="print-q-title">${idx + 1}. ${formatCode(q.question_text)}${ptsSuffix}</div>
                     ${q.image_path ? `<div class="print-q-image"><img src="${escapeHtml(q.image_path)}" alt="Kérdés képe"></div>` : ''}
                     <div class="print-answer-row">
                       <span>Adott válasz:</span>

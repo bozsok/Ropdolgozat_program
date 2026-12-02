@@ -21,7 +21,7 @@ const DEFAULT_GRADE_THRESHOLDS = {
 };
 
 const DEFAULT_CLASSROOM_SETTINGS = {
-  anonym_mode_default: true,
+  anonym_mode_default: false,
   shuffle_questions: true,
   shuffle_options: true,
   hide_immediate_feedback: false

@@ -772,6 +772,8 @@ function createIndividualZipStream(sessionId) {
   });
 
   const usedFileNames = new Set();
+  const sessionDateStr = formatSessionDateDot(session.started_at);
+  const allOnePoint = questions.length > 0 && questions.every(q => Number(q.points) === 1);
 
   participants.forEach(p => {
     const studentHtml = `<!DOCTYPE html>
@@ -840,6 +842,7 @@ function createIndividualZipStream(sessionId) {
     <div class="score-box">
       <div style="font-size: 2rem; font-weight: 800; color: #1d4ed8;">${escapeHtml(p.total_points)} / ${escapeHtml(totalMaxPoints)} pont (${escapeHtml(p.percentage)}%)</div>
       <div style="font-size: 1.2rem; font-weight: 700; margin-top: 6px;">Érdemjegy: ${escapeHtml(p.gradeText)}</div>
+      ${allOnePoint ? '<div style="font-size: 0.85rem; color: #475569; margin-top: 8px;">Minden helyes válasz 1 pontot, a hibás 0 pontot ér. Részpont (0,5 pont) adható.</div>' : ''}
     </div>
     <h3>Kérdések és válaszok:</h3>
     ${preparedQuestions.map(({ q, idx, qImgDataUri, correctHtml }) => {
@@ -849,9 +852,10 @@ function createIndividualZipStream(sessionId) {
       const statusCls = isCor ? 'correct' : (isPartial ? 'partial' : 'wrong');
       const statusLabel = isCor ? '✓ Helyes' : (isPartial ? '◐ Részpontszám' : '✗ Hibás');
       const submittedHtml = a ? renderAnswerHtml(a.submitted_answer, q, imageCache, { isCorrectField: false }) : '–';
+      const ptsSuffix = allOnePoint ? '' : ` (${escapeHtml(q.points)}p)`;
       return `
         <div class="q-item">
-          <div><strong>${idx + 1}. ${formatRichTextHtml(q.question_text)}</strong> (${escapeHtml(q.points)}p)</div>
+          <div><strong>${idx + 1}. ${formatRichTextHtml(q.question_text)}</strong>${ptsSuffix}</div>
           ${qImgDataUri ? `<img src="${qImgDataUri}" alt="Kérdés képe" class="q-image">` : ''}
           <div class="answer-line"><span>Adott válasz:</span> <strong>${submittedHtml}</strong></div>
           <div class="status-line ${statusCls}">${statusLabel} (${a ? escapeHtml(a.points_earned) : 0}p)</div>
@@ -863,12 +867,12 @@ function createIndividualZipStream(sessionId) {
 </body>
 </html>`;
 
-    // Fájlnév tisztítása: "tanuló neve - teszt neve.html" (névütközés elleni védelemmel)
+    // Fájlnév tisztítása: "tanuló neve - ÉÉÉÉ.HH.NN - teszt neve.html" (névütközés elleni védelemmel)
     const cleanStudentName = sanitizeFileNamePart(p.student_name, 'tanulo');
     const cleanQuizTitle = sanitizeFileNamePart(session.quiz_title, 'teszt');
-    let fileName = `${cleanStudentName} - ${cleanQuizTitle}.html`;
+    let fileName = `${cleanStudentName} - ${sessionDateStr} - ${cleanQuizTitle}.html`;
     if (usedFileNames.has(fileName)) {
-      fileName = `${cleanStudentName} (${p.id}) - ${cleanQuizTitle}.html`;
+      fileName = `${cleanStudentName} (${p.id}) - ${sessionDateStr} - ${cleanQuizTitle}.html`;
     }
     usedFileNames.add(fileName);
     archive.append(studentHtml, { name: fileName });
@@ -890,31 +894,31 @@ function sanitizeFileNamePart(str, fallback = 'dokumentum') {
 }
 
 /**
- * Dolgozat indítási dátumának formázása ÉÉÉÉ-HH-NN alakra
+ * Dolgozat indítási dátumának formázása ÉÉÉÉ.HH.NN alakra (ponttal elválasztva)
  */
-function formatSessionDateIso(startedAt) {
+function formatSessionDateDot(startedAt) {
   if (startedAt) {
-    const m = String(startedAt).match(/^(\d{4}-\d{2}-\d{2})/);
-    if (m) return m[1];
+    const m = String(startedAt).match(/^(\d{4})-(\d{2})-(\d{2})/);
+    if (m) return `${m[1]}.${m[2]}.${m[3]}`;
   }
   const now = new Date();
   const y = now.getFullYear();
   const mo = String(now.getMonth() + 1).padStart(2, '0');
   const d = String(now.getDate()).padStart(2, '0');
-  return `${y}-${mo}-${d}`;
+  return `${y}.${mo}.${d}`;
 }
 
 /**
- * Exportált fájl nevének előállítása Socrative-stílusú konvenció szerint
- * - html: "osztály - ÉÉÉÉ-HH-NN - teszt neve.html"
- * - zip:  "ÉÉÉÉ-HH-NN - teszt neve.zip"
+ * Exportált fájl nevének előállítása Socrative-stílusú konvenció szerint (egységesen ponttal elválasztott dátummal)
+ * - html: "osztály - ÉÉÉÉ.HH.NN - teszt neve.html"
+ * - zip:  "ÉÉÉÉ.HH.NN - teszt neve.zip"
  */
 function getExportFilename(sessionId, type) {
   const session = sessionRepo.getSessionById(sessionId);
   if (!session) {
     return type === 'zip' ? `egyeni_ertekelesek_${sessionId}.zip` : `eredmenyek_${sessionId}.html`;
   }
-  const dateStr = formatSessionDateIso(session.started_at);
+  const dateStr = formatSessionDateDot(session.started_at);
   const quizTitle = sanitizeFileNamePart(session.quiz_title, 'teszt');
   if (type === 'zip') {
     return `${dateStr} - ${quizTitle}.zip`;

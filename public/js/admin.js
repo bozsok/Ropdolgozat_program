@@ -682,7 +682,7 @@
   }
 
   let lastMatrixData = null;
-  let isMatrixAnonymous = true;
+  let isMatrixAnonymous = false;
 
   /**
    * Tanári léptetés (Teacher Paced) vezérlősáv kirajzolása és szinkronizálása
@@ -1161,7 +1161,9 @@
     // 1. Cím és típus / pontszám
     const titleEl = document.getElementById('qd-modal-title');
     const subtitleEl = document.getElementById('qd-modal-subtitle');
-    if (titleEl) titleEl.textContent = `❓ ${qNum}. kérdés részletei`;
+    if (titleEl) {
+      titleEl.innerHTML = `<span class="material-symbols-outlined" style="font-size: 22px; vertical-align: middle; margin-right: 6px; color: var(--primary);">quiz</span><span>${qNum}. kérdés részletei</span>`;
+    }
 
     const typeNames = {
       'ABCD': 'Feleletválasztó (ABCD)',
@@ -2649,6 +2651,64 @@
   const importConflictDesc = document.getElementById('import-conflict-desc');
   const btnCancelImportConflict = document.getElementById('btn-cancel-import-conflict');
   const btnConfirmImportConflict = document.getElementById('btn-confirm-import-conflict');
+  const importValSummary = document.getElementById('import-val-summary');
+  const importValList = document.getElementById('import-val-list');
+  const btnCopyImportValErrors = document.getElementById('btn-copy-import-val-errors');
+  let lastImportValidationErrors = [];
+
+  function openImportValidationErrorsModal(errors) {
+    lastImportValidationErrors = Array.isArray(errors) ? errors : [];
+    const count = lastImportValidationErrors.length;
+    if (importValSummary) {
+      importValSummary.textContent = `${count} hiba található a tesztcsomagban — egyetlen teszt sem lett módosítva vagy importálva.`;
+    }
+    if (importValList) {
+      importValList.innerHTML = lastImportValidationErrors.map((err, idx) => {
+        const metaItems = [];
+        if (err.subjectName) metaItems.push(`<span>Tantárgy: <strong>${escapeHtml(err.subjectName)}</strong></span>`);
+        if (err.grade) metaItems.push(`<span>Évfolyam: <strong>${escapeHtml(err.grade)}</strong></span>`);
+        if (err.folderPath) metaItems.push(`<span>Mappa: <strong>${escapeHtml(err.folderPath)}</strong></span>`);
+        if (err.questionOrder) metaItems.push(`<span>Kérdés: <strong>${escapeHtml(err.questionOrder)}. kérdés</strong></span>`);
+
+        return `
+          <div class="import-err-card">
+            <div class="import-err-title">${idx + 1}. ${escapeHtml(err.quizTitle || 'Ismeretlen teszt')}</div>
+            ${metaItems.length > 0 ? `<div class="import-err-meta">${metaItems.join('')}</div>` : ''}
+            <div class="import-err-reason">${escapeHtml(err.reason || '')}</div>
+          </div>
+        `;
+      }).join('');
+    }
+    openModal('modal-import-validation-errors');
+  }
+
+  if (btnCopyImportValErrors) {
+    btnCopyImportValErrors.addEventListener('click', async () => {
+      if (!lastImportValidationErrors.length) return;
+      const lines = lastImportValidationErrors.map((err, idx) => {
+        const meta = [
+          err.subjectName ? `Tantárgy: ${err.subjectName}` : '',
+          err.grade ? `Évfolyam: ${err.grade}` : '',
+          err.folderPath ? `Mappa: ${err.folderPath}` : '',
+          err.questionOrder ? `Kérdés: ${err.questionOrder}.` : ''
+        ].filter(Boolean).join(' | ');
+        return `${idx + 1}. ${err.quizTitle}\n   ${meta}\n   Hiba: ${err.reason}`;
+      });
+      const text = lines.join('\n\n');
+      try {
+        await navigator.clipboard.writeText(text);
+        showToast('Hibalista a vágólapra másolva!', 'success');
+      } catch {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        ta.remove();
+        showToast('Hibalista a vágólapra másolva!', 'success');
+      }
+    });
+  }
 
   let pendingImportPackageState = null; // { file, folderId, conflicts }
 
@@ -2737,9 +2797,26 @@
     }
   }
 
+  let importPackageInFlight = false;
+
   async function submitQuizPackageImport(file, folderId, conflictMode, titleOverrides) {
-    if (btnImportQuizPackage) btnImportQuizPackage.disabled = true;
-    if (btnConfirmImportConflict) btnConfirmImportConflict.disabled = true;
+    if (importPackageInFlight) return;
+    importPackageInFlight = true;
+
+    const origImportBtnHtml = btnImportQuizPackage ? btnImportQuizPackage.innerHTML : '';
+    if (btnImportQuizPackage) {
+      btnImportQuizPackage.disabled = true;
+      btnImportQuizPackage.innerHTML = '<span class="material-symbols-outlined" style="font-size: 19px; vertical-align: middle; margin-right: 4px;">hourglass_top</span><span>Importálás…</span>';
+    }
+    if (btnConfirmImportConflict) {
+      btnConfirmImportConflict.disabled = true;
+      btnConfirmImportConflict.textContent = '⏳ Importálás folyamatban…';
+    }
+    if (btnCancelImportConflict) btnCancelImportConflict.disabled = true;
+    if (importConflictList) {
+      importConflictList.querySelectorAll('.import-conflict-input').forEach(inp => { inp.disabled = true; });
+    }
+
     try {
       const formData = new FormData();
       formData.append('package', file);
@@ -2767,6 +2844,10 @@
         pendingImportPackageState = null;
         showToast(data.message || 'Tesztcsomag sikeresen importálva!', 'success');
         await loadQuizzes(currentFolderId);
+      } else if (data && data.code === 'IMPORT_VALIDATION_ERRORS' && Array.isArray(data.validationErrors) && data.validationErrors.length > 0) {
+        closeModal('modal-import-quiz-conflict');
+        pendingImportPackageState = null;
+        openImportValidationErrorsModal(data.validationErrors);
       } else {
         closeModal('modal-import-quiz-conflict');
         pendingImportPackageState = null;
@@ -2777,7 +2858,15 @@
       pendingImportPackageState = null;
       showAdminAlert('⚠️ Hálózati hiba', 'Hálózati hiba történt a tesztcsomag importálása közben!');
     } finally {
-      if (btnImportQuizPackage) btnImportQuizPackage.disabled = false;
+      importPackageInFlight = false;
+      if (btnImportQuizPackage) {
+        btnImportQuizPackage.disabled = false;
+        if (origImportBtnHtml) btnImportQuizPackage.innerHTML = origImportBtnHtml;
+      }
+      if (btnCancelImportConflict) btnCancelImportConflict.disabled = false;
+      if (importConflictList) {
+        importConflictList.querySelectorAll('.import-conflict-input').forEach(inp => { inp.disabled = false; });
+      }
       if (inputImportQuizPackage) inputImportQuizPackage.value = '';
       if (pendingImportPackageState) {
         updateImportConflictButtonState();
@@ -2787,6 +2876,7 @@
 
   if (btnCancelImportConflict) {
     btnCancelImportConflict.addEventListener('click', () => {
+      if (importPackageInFlight) return;
       pendingImportPackageState = null;
       closeModal('modal-import-quiz-conflict');
     });
@@ -2794,7 +2884,7 @@
 
   if (btnConfirmImportConflict) {
     btnConfirmImportConflict.addEventListener('click', async () => {
-      if (!pendingImportPackageState || !importConflictList) return;
+      if (importPackageInFlight || !pendingImportPackageState || !importConflictList) return;
       const overrides = {};
       const inputs = Array.from(importConflictList.querySelectorAll('.import-conflict-input'));
       for (const inp of inputs) {
@@ -3735,7 +3825,10 @@
       ? (existing.instructions !== undefined && existing.instructions !== null ? existing.instructions : (defaultInstructionsMap[qType] || ''))
       : (defaultInstructionsMap[qType] || '');
 
-    // Meglévő helyes válaszok feldolgozása SHORT esetén (szinonimák / alternatívák)
+    // Meglévő helyes válaszok és érzékenység feldolgozása SHORT esetén (szinonimák / alternatívák)
+    const isShortCaseSensitiveInit = Boolean(
+      existing && existing.options && typeof existing.options === 'object' && !Array.isArray(existing.options) && existing.options.caseSensitive
+    );
     let initialShortAnswers = [''];
     if (qType === 'SHORT' && qCorrect) {
       try {
@@ -3969,6 +4062,15 @@
               <span class="material-symbols-outlined" style="font-size: 16px; vertical-align: middle; margin-right: 4px;">add</span>
               <span>További elfogadott válasz (szinonima) hozzáadása</span>
             </button>
+          </div>
+          <div style="margin-top: 10px; padding: 8px 12px; background-color: var(--surface-low); border: 1px solid var(--border-color); border-radius: 8px;">
+            <label style="display: inline-flex; align-items: center; gap: 8px; cursor: pointer; font-weight: 600; font-size: 0.88rem; color: var(--text-main);">
+              <input type="checkbox" class="q-short-case-sensitive" ${isShortCaseSensitiveInit ? 'checked' : ''} style="width: 16px; height: 16px; accent-color: var(--primary); cursor: pointer;">
+              <span>Kis- és nagybetűre, valamint írásjelre érzékeny</span>
+            </label>
+            <div style="font-size: 0.8rem; color: var(--text-muted); margin-top: 3px; line-height: 1.4;">
+              Bepipálva a rendszer pontosan ellenőrzi a nagybetűket és a mondatvégi írásjeleket (pl. pont, kérdőjel). Kikapcsolva a kis- és nagybetűk, valamint a záró írásjel nem számítanak.
+            </div>
           </div>
         </div>
 
@@ -4851,7 +4953,8 @@
         return;
       }
       correct = (shortValues.length === 1) ? shortValues[0] : JSON.stringify(shortValues);
-      options = [];
+      const shortCaseCheck = cardEl.querySelector('.q-short-case-sensitive');
+      options = (shortCaseCheck && shortCaseCheck.checked) ? { caseSensitive: true } : [];
     }
 
     const imagePathInput = cardEl.querySelector('.q-image-path');
@@ -4992,7 +5095,8 @@
           return;
         }
         correct = (shortValues.length === 1) ? shortValues[0] : JSON.stringify(shortValues);
-        options = [];
+        const shortCaseCheck = b.querySelector('.q-short-case-sensitive');
+        options = (shortCaseCheck && shortCaseCheck.checked) ? { caseSensitive: true } : [];
       }
 
       const imagePathInput = b.querySelector('.q-image-path');
@@ -5765,7 +5869,7 @@
             <span class="material-symbols-outlined">download</span>
             <span>Exportálás</span>
           </button>
-          <button class="btn btn-soft-danger btn-report-delete" data-id="${s.id}" type="button" title="Dolgozat végleges törlése az archívumból">
+          <button class="btn btn-soft-danger btn-report-delete" data-id="${s.id}" type="button" ${s.status === 'ACTIVE' ? 'disabled style="opacity: 0.45; cursor: not-allowed;" title="Folyamatban lévő dolgozat nem törölhető – előbb zárd le!"' : 'title="Dolgozat végleges törlése az archívumból"'}>
             <span class="material-symbols-outlined">delete</span>
             <span>Törlés</span>
           </button>
@@ -5788,9 +5892,9 @@
         });
       }
 
-      // 3. Törlés jóváhagyó modal megnyitása
+      // 3. Törlés jóváhagyó modal megnyitása (kizárólag lezárt dolgozathoz)
       const btnDelete = card.querySelector('.btn-report-delete');
-      if (btnDelete) {
+      if (btnDelete && s.status !== 'ACTIVE') {
         btnDelete.addEventListener('click', () => {
           pendingDeleteSessionId = s.id;
           const targetEl = document.getElementById('delete-session-title');

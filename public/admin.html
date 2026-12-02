@@ -988,12 +988,12 @@
                   <span class="material-symbols-outlined">visibility_off</span>
                 </div>
                 <div class="settings-option-text">
-                  <div class="settings-option-title">Anonim mód alapértelmezett bekapcsolása</div>
-                  <div class="settings-option-desc">Tanulói nevek automatikus elrejtése a táblára való kivetítéskor a szorongás csökkentése érdekében.</div>
+                  <div class="settings-option-title">Anonim mód bekapcsolása</div>
+                  <div class="settings-option-desc">Tanulói nevek elrejtése a táblára való kivetítéskor a szorongás csökkentése érdekében.</div>
                 </div>
               </div>
               <div class="settings-option-control">
-                <input type="checkbox" id="setting-anonym-mode" class="toggle-checkbox" checked>
+                <input type="checkbox" id="setting-anonym-mode" class="toggle-checkbox">
                 <span class="toggle-switch"></span>
               </div>
             </label>
@@ -1510,6 +1510,29 @@
           <span class="material-symbols-outlined" style="font-size: 19px;">upload_file</span>
           <span>Teszt importálása</span>
         </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Tesztcsomag import validációs hibák Modal (strukturált hibalista) -->
+  <div id="modal-import-validation-errors" class="modal-backdrop">
+    <div class="modal-window" style="max-width: 640px;">
+      <div class="card-header">
+        <h3 class="card-title" style="display: inline-flex; align-items: center; gap: 8px; color: var(--danger);">
+          <span class="material-symbols-outlined">error</span>
+          <span>Importálási hibák a csomagban</span>
+        </h3>
+      </div>
+      <div style="padding: 12px 0;">
+        <div id="import-val-summary" class="import-err-summary"></div>
+        <div id="import-val-list" class="import-err-list"></div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" id="btn-copy-import-val-errors" class="btn btn-secondary">
+          <span class="material-symbols-outlined" style="font-size: 18px; vertical-align: middle; margin-right: 4px;">content_copy</span>
+          <span>Hibalista másolása</span>
+        </button>
+        <button type="button" class="btn btn-primary" onclick="closeModal('modal-import-validation-errors')">Rendben</button>
       </div>
     </div>
   </div>

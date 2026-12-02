@@ -4,6 +4,46 @@ Minden lényeges módosítás, hibajavítás és funkcióbővítés ebben a fáj
 
 ---
 
+## [1.37.23] – 2026-12-02
+
+### Importálási folyamatjelzés és előzetes validáció, SHORT kis-/nagybetű-érzékenység, aktív dolgozat törlésvédelme és export-finomítások
+
+Tanári és tanulói UX-fejlesztések, adatvédelmi biztonsági javítások és egységesített export-fájlnevek, SQLite-sémamódosítás nélkül (`13700`).
+
+#### Hozzáadva (Added)
+* **Kis- és nagybetűre, valamint írásjelre érzékeny kiértékelés opció beírós (`SHORT`) kérdéseknél (`src/services/grader.js`, `src/db/quizRepo.js`, `src/services/quizTransfer.js`, `public/js/admin.js`):**
+  - **Fájlok:** [`src/services/grader.js`](file:///d:/dev/Röpdolgozat%20program/src/services/grader.js), [`src/db/quizRepo.js`](file:///d:/dev/Röpdolgozat%20program/src/db/quizRepo.js), [`src/services/quizTransfer.js`](file:///d:/dev/Röpdolgozat%20program/src/services/quizTransfer.js), [`public/js/admin.js`](file:///d:/dev/Röpdolgozat%20program/public/js/admin.js)
+  - A Tesztszerkesztőben minden `Rövid válasz (SHORT)` kártyán megjelent a **„Kis- és nagybetűre, valamint írásjelre érzékeny”** jelölőnégyzet rövid magyarázattal (sémamódosítás nélkül, a `.zip` export/import is megőrzi).
+  - Bepipálva pontosan ellenőrzi a nagybetűket és a mondatvégi írásjeleket is; kikapcsolva (alapértelmezett) kisbetűsít és a záró írásjel (`.`, `!`, `?`) elmaradását is elnézi.
+
+* **Automatikus fókusz a beírós (`SHORT`) válaszmezőre a diák felületen (`public/js/student.js`):**
+  - **Fájl:** [`public/js/student.js`](file:///d:/dev/Röpdolgozat%20program/public/js/student.js)
+  - Rövid válaszos kérdés megjelenésekor a kurzor automatikusan a szövegmezőbe ugrik, így a tanulók egérkattintás nélkül rögtön gépelhetnek.
+
+#### Javítva (Fixed)
+* **Tesztcsomag-import előzetes teljes validációja, strukturált hibalista-modal és gombzárolás (`src/services/quizTransfer.js`, `src/routes/api.js`, `public/admin.html`, `public/css/style.css`, `public/js/admin.js`):**
+  - **Fájlok:** [`src/services/quizTransfer.js`](file:///d:/dev/Röpdolgozat%20program/src/services/quizTransfer.js), [`src/routes/api.js`](file:///d:/dev/Röpdolgozat%20program/src/routes/api.js), [`public/admin.html`](file:///d:/dev/Röpdolgozat%20program/public/admin.html), [`public/css/style.css`](file:///d:/dev/Röpdolgozat%20program/public/css/style.css), [`public/js/admin.js`](file:///d:/dev/Röpdolgozat%20program/public/js/admin.js)
+  - A csomag összes tesztjének összes kérdése még minden adatbázis-írás előtt ellenőrzésre kerül: nem áll meg az első hibánál, hanem 0 adatbázis-módosítással összegyűjti az összes hibát (`400 IMPORT_VALIDATION_ERRORS`).
+  - A felületen új, görgethető kártyás hibalista-modal jelenik meg (külön feltüntetve a teszt nevét, tantárgyát, évfolyamát, mappaútvonalát, a kérdés sorszámát és a kiemelt hibaokot), **„Hibalista másolása”** vágólap-gombbal.
+  - A **Felülírás és importálás** / **Importálás újként** gombra kattintva azonnal inaktív lesz a megerősítő gomb, a **Mégse** gomb és a névmezők is (`importPackageInFlight` zárral dupla kattintás ellen), a gomb pedig **„⏳ Importálás folyamatban…”** feliratra vált.
+
+* **Folyamatban lévő (`ACTIVE`) dolgozat törlésének tiltása az archívumban (`src/db/sessionRepo.js`, `public/js/admin.js`):**
+  - **Fájlok:** [`src/db/sessionRepo.js`](file:///d:/dev/Röpdolgozat%20program/src/db/sessionRepo.js), [`public/js/admin.js`](file:///d:/dev/Röpdolgozat%20program/public/js/admin.js)
+  - A `Korábbi dolgozatok` listában a még aktív dolgozatok **Törlés** gombja inaktív (`disabled`) magyarázó tooltippel, a szerveroldali `deleteSession()` pedig `400 ACTIVE_SESSION_DELETE_FORBIDDEN` hibával elutasítja a le nem zárt dolgozatok törlését.
+
+#### Módosítva (Changed)
+* **Anonim mód kikapcsolt alapértelmezése és letisztult felirata (`src/db/settingsRepo.js`, `public/admin.html`, `public/js/admin.js`):**
+  - **Fájlok:** [`src/db/settingsRepo.js`](file:///d:/dev/Röpdolgozat%20program/src/db/settingsRepo.js), [`public/admin.html`](file:///d:/dev/Röpdolgozat%20program/public/admin.html), [`public/js/admin.js`](file:///d:/dev/Röpdolgozat%20program/public/js/admin.js)
+  - A mátrix nézet alapértelmezetten látható tanulónevekkel indul (`anonym_mode_default: false`), a Beállításokban a kapcsoló felirata **„Anonim mód bekapcsolása”** lett.
+
+* **Exportált fájlnevek egységes pontos dátumformátuma (`ÉÉÉÉ.HH.NN`), pontozási tájékoztató és modal ikon (`src/services/exporter.js`, `public/print-report.html`, `public/css/print.css`, `public/js/admin.js`):**
+  - **Fájlok:** [`src/services/exporter.js`](file:///d:/dev/Röpdolgozat%20program/src/services/exporter.js), [`public/print-report.html`](file:///d:/dev/Röpdolgozat%20program/public/print-report.html), [`public/css/print.css`](file:///d:/dev/Röpdolgozat%20program/public/css/print.css), [`public/js/admin.js`](file:///d:/dev/Röpdolgozat%20program/public/js/admin.js)
+  - Minden exportfájlnév egységesen ponttal elválasztott dátumot kapott, beleértve a `.zip`-en belüli egyéni értékelőlapokat is (`Kovács János - 2026.12.02 - Teszt neve.html`).
+  - Az 1 pontos kérdésekből álló dolgozatoknál eltűnt a felesleges `(1p)` a kérdések mellől, és a kék összegző doboz aljára bekerült: *„Minden helyes válasz 1 pontot, a hibás 0 pontot ér. Részpont (0,5 pont) adható.”*
+  - A kérdésrészletező modal bal felső `❓` emoji ikonja letisztult `Material Symbols` (`quiz`) ikonra cserélődött.
+
+---
+
 ## [1.37.22] – 2026-12-02
 
 ### Kérdésrészletező modalba helyezett pontozás, fix export-sorrend és Socrative-stílusú fájlnevek

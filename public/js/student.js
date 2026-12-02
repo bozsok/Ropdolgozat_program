@@ -3544,6 +3544,16 @@
       openNavConflictBanner.style.display = 'none';
     }
 
+    // 5c. Rövid válasz (SHORT) esetén automatikus fókusz a beviteli mezőre (kattintás nélkül azonnal gépelhető)
+    if (q.question_type === 'SHORT' && shortAnswerInput && !shortAnswerInput.disabled) {
+      setTimeout(() => {
+        const hasOpenModal = document.querySelector('.modal-backdrop.active, .calm-modal-backdrop.active') !== null;
+        if (!hasOpenModal && shortAnswerContainer && shortAnswerContainer.style.display !== 'none' && !shortAnswerInput.disabled) {
+          try { shortAnswerInput.focus(); } catch {}
+        }
+      }, 30);
+    }
+
     // 6. Teacher Paced: ha erre a kérdésre a diák már korábban válaszolt (oldalfrissítés / tanári visszalépés)
     if (isTeacherPacedMode && teacherPacedCurrentAnswer && Number(teacherPacedCurrentAnswer.question_id) === Number(q.id)) {
       const savedVal = String(teacherPacedCurrentAnswer.submitted_answer || '');

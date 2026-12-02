@@ -1022,7 +1022,9 @@ function createQuiz({ subject_id = 1, folder_id = null, title, subject_grade = '
 
       questions.forEach((q, idx) => {
         const order = Number(q.question_order) || (idx + 1);
-        const optionsJson = Array.isArray(q.options) ? JSON.stringify(q.options) : (q.options_json || '[]');
+        const optionsJson = (q.options !== undefined && q.options !== null && typeof q.options === 'object')
+          ? JSON.stringify(q.options)
+          : (q.options_json || '[]');
         insertQuestion.run(
           newQuizId,
           order,
@@ -1123,7 +1125,9 @@ function updateQuiz(quizId, { subject_id, folder_id = null, title, subject_grade
     if (Array.isArray(preparedQuestions) && preparedQuestions.length > 0) {
       preparedQuestions.forEach((q, idx) => {
         const order = idx + 1;
-        const optionsJson = Array.isArray(q.options) ? JSON.stringify(q.options) : (q.options_json || '[]');
+        const optionsJson = (q.options !== undefined && q.options !== null && typeof q.options === 'object')
+          ? JSON.stringify(q.options)
+          : (q.options_json || '[]');
         const qType = q.question_type || 'ABCD';
         const qText = q.question_text || '';
         const qInstr = String(q.instructions || '').trim();
@@ -1765,7 +1769,7 @@ function saveSingleQuestion(quizId, questionData = {}) {
 
   const instructions = String(preparedQ.instructions || '').trim();
   const imagePath = preparedQ.image_path ? String(preparedQ.image_path).trim() : null;
-  const optionsJson = Array.isArray(preparedQ.options)
+  const optionsJson = (preparedQ.options !== undefined && preparedQ.options !== null && typeof preparedQ.options === 'object')
     ? JSON.stringify(preparedQ.options)
     : (preparedQ.options_json || '[]');
   const correctAnswer = String(preparedQ.correct_answer || '').trim();

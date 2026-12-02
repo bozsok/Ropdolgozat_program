@@ -7980,3 +7980,63 @@ body.modal-open {
   border-color: var(--primary);
   color: #ffffff;
 }
+
+/* Tesztcsomag import strukturált hibalista modal */
+.import-err-summary {
+  padding: 10px 14px;
+  border-radius: 10px;
+  background-color: var(--danger-bg, #fee2e2);
+  border: 1px solid var(--danger-border, #fca5a5);
+  color: #991b1b;
+  font-size: 0.9rem;
+  font-weight: 600;
+  margin-bottom: 12px;
+}
+
+.import-err-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-height: 360px;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+
+.import-err-card {
+  background-color: var(--surface-low, #f5f3f6);
+  border: 1px solid var(--border-color, #e4e1e5);
+  border-left: 4px solid var(--danger, #dc2626);
+  border-radius: 10px;
+  padding: 12px 14px;
+}
+
+.import-err-title {
+  font-size: 0.96rem;
+  font-weight: 800;
+  color: var(--text-main, #1b1b1e);
+  margin-bottom: 6px;
+}
+
+.import-err-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  font-size: 0.83rem;
+  color: var(--text-muted, #5a4138);
+  margin-bottom: 8px;
+}
+
+.import-err-meta strong {
+  color: var(--text-main, #1b1b1e);
+  font-weight: 700;
+}
+
+.import-err-reason {
+  background-color: #ffffff;
+  border: 1px solid var(--danger-border, #fca5a5);
+  border-radius: 8px;
+  padding: 8px 10px;
+  font-size: 0.88rem;
+  color: #991b1b;
+  line-height: 1.45;
+}

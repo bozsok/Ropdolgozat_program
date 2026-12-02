@@ -235,25 +235,65 @@ function evaluateAnswer(questionType, submittedAnswer, correctAnswer, maxPoints 
   }
 
   // 3. Rövid szöveges válasz (SHORT) kiértékelése
+/**
+ * Rövid válasz (SHORT) kis-/nagybetű- és írásjel-érzékenységének kiolvasása az options mezőből
+ */
+function isShortCaseSensitive(options) {
+  if (!options) return false;
+  if (typeof options === 'string') {
+    try {
+      const parsed = JSON.parse(options);
+      return Boolean(parsed && typeof parsed === 'object' && !Array.isArray(parsed) && parsed.caseSensitive);
+    } catch {
+      return false;
+    }
+  }
+  return Boolean(typeof options === 'object' && !Array.isArray(options) && options.caseSensitive);
+}
+
+/**
+ * Szigorú normalizálás (SHORT caseSensitive=true): megtartja a kis-/nagybetűket és a mondatvégi írásjeleket,
+ * csak a szélső és többszörös szóközöket normalizálja.
+ */
+function normalizeShortStrict(str) {
+  if (str === null || str === undefined) return '';
+  return String(str).trim().replace(/\s+/g, ' ');
+}
+
+/**
+ * Megengedő normalizálás (SHORT alapértelmezett, caseSensitive=false):
+ * kisbetűsít, szóközöket összevon, és a mondatvégi záró írásjeleket (., !, ?) is elnézi, ha marad tartalom.
+ */
+function normalizeShortLenient(str) {
+  const base = normalizeText(str);
+  if (!base) return '';
+  const stripped = base.replace(/[.!?]+$/g, '').trim();
+  return stripped || base;
+}
+
+  // 4. Rövid válasz (SHORT) – alapértelmezetten kisbetűs + záró írásjeltől független;
+  // ha options.caseSensitive === true, szigorúan ellenőrzi a kis-/nagybetűket és a mondatvégi írásjeleket is!
   if (questionType === 'SHORT') {
-    const normSub = normalizeText(rawSubmitted);
+    const strictMode = isShortCaseSensitive(options);
+    const normFn = strictMode ? normalizeShortStrict : normalizeShortLenient;
+    const normSub = normFn(rawSubmitted);
 
     // Lehetséges alternatívák feldolgozása (JSON tömb, vagy '|' illetve ';' elválasztott szöveg)
     let acceptedList = [];
     try {
       const parsed = JSON.parse(rawCorrect);
       if (Array.isArray(parsed)) {
-        acceptedList = parsed.map(normalizeText);
+        acceptedList = parsed.map(normFn);
       } else {
-        acceptedList = [normalizeText(rawCorrect)];
+        acceptedList = [normFn(rawCorrect)];
       }
     } catch {
       if (rawCorrect.includes('|')) {
-        acceptedList = rawCorrect.split('|').map(normalizeText);
+        acceptedList = rawCorrect.split('|').map(normFn);
       } else if (rawCorrect.includes(';')) {
-        acceptedList = rawCorrect.split(';').map(normalizeText);
+        acceptedList = rawCorrect.split(';').map(normFn);
       } else {
-        acceptedList = [normalizeText(rawCorrect)];
+        acceptedList = [normFn(rawCorrect)];
       }
     }
 

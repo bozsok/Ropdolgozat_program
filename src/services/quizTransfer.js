@@ -210,26 +210,31 @@ async function buildExportZipFile({ kind, rootName, folders = [], quizRecords = 
         imageAsset = mappedMain;
       }
 
-      const rawOpts = Array.isArray(q.options) ? q.options : [];
-      const exportedOptions = rawOpts.map((opt, optIdx) => {
-        if (opt && typeof opt === 'object') {
-          const text = opt.text !== undefined && opt.text !== null ? String(opt.text) : '';
-          let optAsset = null;
-          if (typeof opt.image_path === 'string' && opt.image_path.trim()) {
-            const oldOptUrl = opt.image_path.trim();
-            const mappedOpt = registerImageAsset(oldOptUrl, {
-              quizId: quiz.id,
-              quizTitle: quiz.title,
-              questionOrder: qOrder,
-              optionIndex: optIdx + 1
-            });
-            qPathMap.set(oldOptUrl, mappedOpt);
-            optAsset = mappedOpt;
+      let exportedOptions;
+      if (q.question_type === 'SHORT' && q.options && typeof q.options === 'object' && !Array.isArray(q.options)) {
+        exportedOptions = { ...q.options };
+      } else {
+        const rawOpts = Array.isArray(q.options) ? q.options : [];
+        exportedOptions = rawOpts.map((opt, optIdx) => {
+          if (opt && typeof opt === 'object') {
+            const text = opt.text !== undefined && opt.text !== null ? String(opt.text) : '';
+            let optAsset = null;
+            if (typeof opt.image_path === 'string' && opt.image_path.trim()) {
+              const oldOptUrl = opt.image_path.trim();
+              const mappedOpt = registerImageAsset(oldOptUrl, {
+                quizId: quiz.id,
+                quizTitle: quiz.title,
+                questionOrder: qOrder,
+                optionIndex: optIdx + 1
+              });
+              qPathMap.set(oldOptUrl, mappedOpt);
+              optAsset = mappedOpt;
+            }
+            return optAsset ? { text, image_asset: optAsset } : text;
           }
-          return optAsset ? { text, image_asset: optAsset } : text;
-        }
-        return opt;
-      });
+          return opt;
+        });
+      }
 
       const exportedCorrect = remapAnswerPaths(q.correct_answer, qPathMap);
 
@@ -762,6 +767,69 @@ async function importQuizPackage(zipFilePath, { targetFolderId = null, conflictM
       });
     };
 
+    // Előzetes teljes csomag-validáció MÉG MINDEN adatbázis-írás (mappa/teszt létrehozás vagy felülírás) ELŐTT!
+    // Nem áll meg az első hibánál: összegyűjti az összes teszt összes hibás kérdését strukturáltan, 0 DB-módosítással.
+    const folderPathLabelMap = new Map();
+    const buildFolderPathLabels = (parentKey, parts) => {
+      const children = childrenByParentKey.get(parentKey) || [];
+      for (const fItem of children) {
+        const nextParts = [...parts, String(fItem.name || '').trim()].filter(Boolean);
+        folderPathLabelMap.set(fItem.key, nextParts.join(' / '));
+        buildFolderPathLabels(fItem.key, nextParts);
+      }
+    };
+    buildFolderPathLabels('__ROOT__', []);
+
+    const validationErrors = [];
+    manifest.quizzes.forEach((qPkg, origIdx) => {
+      const quizTitle = getEffectiveTitle(qPkg, origIdx);
+      const subjectName = String(qPkg.subject_name || '').trim();
+      const grade = qPkg.subject_grade ? `${String(qPkg.subject_grade).trim()}. évfolyam` : '';
+      const folderPath = (qPkg.folderKey && folderPathLabelMap.has(qPkg.folderKey))
+        ? folderPathLabelMap.get(qPkg.folderKey)
+        : '';
+
+      const rawQuestions = Array.isArray(qPkg.questions) ? qPkg.questions : [];
+      rawQuestions.forEach((q, qIdx) => {
+        const preOpts = Array.isArray(q.options)
+          ? q.options.map(opt => {
+              if (opt && typeof opt === 'object' && opt.image_asset) {
+                return { text: String(opt.text || ''), image_path: opt.image_asset };
+              }
+              return opt;
+            })
+          : q.options;
+        const singleQ = {
+          question_order: Number(q.question_order) || (qIdx + 1),
+          question_type: q.question_type || 'ABCD',
+          question_text: q.question_text || '',
+          options: preOpts,
+          correct_answer: q.correct_answer || ''
+        };
+        try {
+          quizRepo.validateAbcdQuestionsIntegrity([singleQ]);
+        } catch (valErr) {
+          validationErrors.push({
+            quizTitle,
+            subjectName,
+            grade,
+            folderPath,
+            questionOrder: valErr.questionOrder || singleQ.question_order,
+            reason: valErr.message,
+            code: valErr.code || 'INVALID_QUIZ_QUESTION'
+          });
+        }
+      });
+    });
+
+    if (validationErrors.length > 0) {
+      const first = validationErrors[0];
+      throw Object.assign(
+        new Error(`${validationErrors.length} hiba található a tesztcsomagban (pl. „${first.quizTitle}”, ${first.questionOrder}. kérdés). Egyetlen teszt sem lett módosítva vagy importálva.`),
+        { status: 400, code: 'IMPORT_VALIDATION_ERRORS', validationErrors }
+      );
+    }
+
     createFolderSubtree('__ROOT__', normalizedTargetFolderId, false);
 
     // 2. Tesztek csoportosítása célmappa-kulcs szerint:
@@ -795,17 +863,19 @@ async function importQuizPackage(zipFilePath, { targetFolderId = null, conflictM
             assetToTempMap.set(q.image_asset, tempMainUrl);
           }
 
-          const mappedOptions = (Array.isArray(q.options) ? q.options : []).map(opt => {
-            if (opt && typeof opt === 'object' && opt.image_asset) {
-              let tempOptUrl = assetToTempMap.get(opt.image_asset);
-              if (!tempOptUrl) {
-                tempOptUrl = stageAssetForQuiz(opt.image_asset);
-                assetToTempMap.set(opt.image_asset, tempOptUrl);
-              }
-              return { text: String(opt.text || ''), image_path: tempOptUrl };
-            }
-            return opt;
-          });
+          const mappedOptions = (q.question_type === 'SHORT' && q.options && typeof q.options === 'object' && !Array.isArray(q.options))
+            ? { ...q.options }
+            : (Array.isArray(q.options) ? q.options : []).map(opt => {
+                if (opt && typeof opt === 'object' && opt.image_asset) {
+                  let tempOptUrl = assetToTempMap.get(opt.image_asset);
+                  if (!tempOptUrl) {
+                    tempOptUrl = stageAssetForQuiz(opt.image_asset);
+                    assetToTempMap.set(opt.image_asset, tempOptUrl);
+                  }
+                  return { text: String(opt.text || ''), image_path: tempOptUrl };
+                }
+                return opt;
+              });
 
           const mappedCorrect = remapAnswerPaths(q.correct_answer, assetToTempMap);
 
