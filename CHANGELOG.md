@@ -4,6 +4,29 @@ Minden lényeges módosítás, hibajavítás és funkcióbővítés ebben a fáj
 
 ---
 
+## [1.37.22] – 2026-12-02
+
+### Kérdésrészletező modalba helyezett pontozás, fix export-sorrend és Socrative-stílusú fájlnevek
+
+Tanári értékelési és archiválási UX-fejlesztések, SQLite-sémamódosítás nélkül (`13700`).
+
+#### Módosítva (Changed)
+* **Kérdésrészletező modalba helyezett 1-kattintásos pontozás és véletlen átkattintás elleni védelem a mátrixban (`public/js/admin.js`, `public/css/style.css`):**
+  - **Fájlok:** [`public/js/admin.js`](file:///d:/dev/Röpdolgozat%20program/public/js/admin.js), [`public/css/style.css`](file:///d:/dev/Röpdolgozat%20program/public/css/style.css)
+  - Az Élő Mátrix celláira kattintva már nem változik meg véletlenül a pontszám, hanem megnyílik az adott kérdés részletező modalja, a kattintott tanuló sorára kiemelve és görgetve.
+  - A kérdésrészletező modalban minden válaszadó tanuló sorában egyetlen, a mátrix cellával megegyező, fix `58px × 32px` méretű értékelő kapszulagomb jelenik meg (így `0.5p`-nél sem szélesedik ki), amely kattintásra körbevált (`Teljes → Részpont → Hibás → Teljes`), a modal bezárása nélkül, élőben frissítve a sort, a fejléc statisztikáját és a háttérben a mátrixot is.
+  - A modal válaszoszlopa képes válaszoknál is a valódi bélyegképet jeleníti meg (`renderAnswerDisplayHtml`).
+
+* **Fix sorrend a Dolgozat exportálása ablakban és Socrative-stílusú UTF-8 fájlnevek (`public/admin.html`, `src/services/exporter.js`, `src/routes/api.js`):**
+  - **Fájlok:** [`public/admin.html`](file:///d:/dev/Röpdolgozat%20program/public/admin.html), [`src/services/exporter.js`](file:///d:/dev/Röpdolgozat%20program/src/services/exporter.js), [`src/routes/api.js`](file:///d:/dev/Röpdolgozat%20program/src/routes/api.js)
+  - A Dolgozat exportálása modal sorrendje rögzítve lett: 1. Webes dokumentum (`.html`), 2. Teljes értékelő csomag (`.zip`), 3. Nyomtatható jelentés (A4 PDF), 4. Excel táblázat (`.xlsx`).
+  - Az exportált fájlok RFC 5987 UTF-8 `Content-Disposition` fejléccel, magyar ékezetekkel és Socrative-stílusú névkonvencióval töltődnek le:
+    - Webes dokumentum: `<osztály> - <ÉÉÉÉ-HH-NN> - <teszt neve>.html`
+    - Teljes értékelő csomag: `<ÉÉÉÉ-HH-NN> - <teszt neve>.zip`
+    - Egyéni tanulói értékelőlapok a `.zip`-ben: `<tanuló neve> - <teszt neve>.html`
+
+---
+
 ## [1.37.21] – 2026-12-01
 
 ### Dolgozatindításkori osztályszűkítés és dinamikus osztályszűrés a diák belépésnél

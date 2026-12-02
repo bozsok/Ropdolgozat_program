@@ -983,20 +983,29 @@
         : '<span style="color: #94a3b8;">–</span>';
       tr.appendChild(tdPc);
 
-      // 3. Kérdés cellák (1-kattintásos felülbírálás kizárólag aktív dolgozatban!)
+      // 3. Kérdés cellák (kattintásra a kérdésrészletező modal nyílik meg, a pontozás ott történik)
       const isSessionActive = session && session.status === 'ACTIVE';
 
-      questions.forEach(q => {
+      questions.forEach((q, qIdx) => {
         const tdQ = document.createElement('td');
         tdQ.className = 'col-question';
         const ans = answerMap.get(`${p.id}:${q.id}`);
 
         if (!ans) {
+          const emptySpan = document.createElement('span');
           if (draftSet.has(`${p.id}:${q.id}`)) {
-            tdQ.innerHTML = `<span class="matrix-cell cell-draft" title="Elmentett piszkozat (a tanuló még nem adta be a dolgozatot)"><span class="material-symbols-outlined" style="font-size: 14px;">edit</span></span>`;
+            emptySpan.className = 'matrix-cell cell-draft';
+            emptySpan.title = 'Elmentett piszkozat (a tanuló még nem adta be a dolgozatot) – kattints a kérdés részleteihez';
+            emptySpan.innerHTML = `<span class="material-symbols-outlined" style="font-size: 14px;">edit</span>`;
           } else {
-            tdQ.innerHTML = `<span class="matrix-cell cell-empty">–</span>`;
+            emptySpan.className = 'matrix-cell cell-empty';
+            emptySpan.title = 'Még nincs válasz – kattints a kérdés részleteihez';
+            emptySpan.textContent = '–';
           }
+          emptySpan.addEventListener('click', () => {
+            openQuestionDetailModal(q, qIdx + 1, data, p.id);
+          });
+          tdQ.appendChild(emptySpan);
         } else {
           let cellClass = 'cell-wrong';
           let icon = 'close';
@@ -1013,24 +1022,15 @@
           }
 
           const cellSpan = document.createElement('span');
+          cellSpan.className = `matrix-cell ${cellClass}`;
           cellSpan.innerHTML = `<span class="material-symbols-outlined" style="font-size: 14px; margin-right: 2px;">${icon}</span>${text}`;
+          cellSpan.title = isSessionActive
+            ? `Diák válasza: ${ans.submitted_answer} (Kattints a kérdés részleteihez és pontozáshoz)`
+            : `Diák válasza: ${ans.submitted_answer} (Lezárt dolgozat – kattints a részletekhez)`;
 
-          if (isSessionActive) {
-            cellSpan.className = `matrix-cell ${cellClass}`;
-            cellSpan.title = `Diák válasza: ${ans.submitted_answer} (Kattints a felülbíráláshoz)`;
-
-            cellSpan.addEventListener('click', async () => {
-              let nextStatus = 'CORRECT';
-              if (ans.eval_status === 'CORRECT') nextStatus = 'PARTIAL';
-              else if (ans.eval_status === 'PARTIAL') nextStatus = 'WRONG';
-              else nextStatus = 'CORRECT';
-
-              await overrideCell(ans.id, nextStatus);
-            });
-          } else {
-            cellSpan.className = `matrix-cell ${cellClass} cell-locked`;
-            cellSpan.title = `Diák válasza: ${ans.submitted_answer} (Lezárt dolgozat – a pontszám végleges)`;
-          }
+          cellSpan.addEventListener('click', () => {
+            openQuestionDetailModal(q, qIdx + 1, data, p.id);
+          });
 
           tdQ.appendChild(cellSpan);
         }
@@ -1138,13 +1138,25 @@
     if (notifyTime) {
       notifyTime.textContent = 'Rendszeridő: ' + new Date().toLocaleTimeString('hu-HU');
     }
+
+    // Ha a kérdésrészletező modal épp nyitva van, azonnal frissítjük a tartalmát bezárás nélkül
+    const qdModalEl = document.getElementById('modal-question-detail');
+    if (qdModalEl && qdModalEl.classList.contains('active') && openQdState) {
+      const qIdx = questions.findIndex(item => String(item.id) === String(openQdState.questionId));
+      if (qIdx !== -1) {
+        openQuestionDetailModal(questions[qIdx], qIdx + 1, data, openQdState.highlightParticipantId, true);
+      }
+    }
   }
 
+  let openQdState = null; // { questionId, qNum, highlightParticipantId }
+
   /**
-   * Kérdés és Tanulói Válaszok Részletező Modál Megnyitása
+   * Kérdés és Tanulói Válaszok Részletező Modál Megnyitása (aktív dolgozatnál beépített 3 gombos pontozással)
    */
-  function openQuestionDetailModal(q, qNum, matrixData) {
+  function openQuestionDetailModal(q, qNum, matrixData, highlightParticipantId = null, keepOpen = false) {
     if (!q) return;
+    openQdState = { questionId: q.id, qNum, highlightParticipantId };
 
     // 1. Cím és típus / pontszám
     const titleEl = document.getElementById('qd-modal-title');
@@ -1290,8 +1302,12 @@
       }
     }
 
-    // 6. Tanulói válaszok táblázat feltöltése és statisztikák
+    // 6. Tanulói válaszok táblázat feltöltése, statisztikák és 3 gombos pontozás (aktív dolgozatnál)
     const answersBody = document.getElementById('qd-modal-answers-body');
+    const isSessionActive = matrixData && matrixData.session && matrixData.session.status === 'ACTIVE';
+    const maxPts = Number(q.points) || 1;
+    const halfPts = Math.round((maxPts / 2) * 100) / 100;
+
     if (answersBody) {
       answersBody.innerHTML = '';
 
@@ -1302,6 +1318,7 @@
       let correctCount = 0;
       let partialCount = 0;
       let wrongCount = 0;
+      let highlightedRow = null;
 
       if (participants.length === 0) {
         const emptyRow = document.createElement('tr');
@@ -1310,29 +1327,27 @@
       } else {
         participants.forEach((p, pIdx) => {
           const tr = document.createElement('tr');
+          if (highlightParticipantId !== null && String(p.id) === String(highlightParticipantId)) {
+            tr.classList.add('qd-row-highlight');
+            highlightedRow = tr;
+          }
           const ans = answers.find(a => String(a.participant_id) === String(p.id) && String(a.question_id) === String(q.id));
 
           let answerHtml = '<span style="color: var(--text-muted); font-style: italic;">Még nem válaszolt</span>';
           let timeText = '–';
-          let evalBadge = '<span class="qd-eval-badge qd-eval-none">–</span>';
 
           if (ans) {
             answeredCount++;
-            answerHtml = formatCode(ans.submitted_answer || '–');
+            answerHtml = typeof renderAnswerDisplayHtml === 'function'
+              ? renderAnswerDisplayHtml(ans.submitted_answer, q.options || [])
+              : formatCode(ans.submitted_answer || '–');
             if (ans.time_spent_sec) {
               timeText = `${ans.time_spent_sec} mp`;
             }
 
-            if (ans.eval_status === 'CORRECT') {
-              correctCount++;
-              evalBadge = `<span class="qd-eval-badge qd-eval-correct"><span class="material-symbols-outlined" style="font-size: 13px;">check</span> ${ans.points_earned}p</span>`;
-            } else if (ans.eval_status === 'PARTIAL') {
-              partialCount++;
-              evalBadge = `<span class="qd-eval-badge qd-eval-partial"><span class="material-symbols-outlined" style="font-size: 13px;">remove</span> ${ans.points_earned}p</span>`;
-            } else {
-              wrongCount++;
-              evalBadge = `<span class="qd-eval-badge qd-eval-wrong"><span class="material-symbols-outlined" style="font-size: 13px;">close</span> 0p</span>`;
-            }
+            if (ans.eval_status === 'CORRECT') correctCount++;
+            else if (ans.eval_status === 'PARTIAL') partialCount++;
+            else wrongCount++;
           }
 
           tr.innerHTML = `
@@ -1342,8 +1357,48 @@
             </td>
             <td>${answerHtml}</td>
             <td style="text-align: center; color: var(--text-muted); font-size: 0.85rem;">${timeText}</td>
-            <td style="text-align: center;">${evalBadge}</td>
+            <td class="qd-eval-cell" style="text-align: center;"></td>
           `;
+
+          const evalCell = tr.querySelector('.qd-eval-cell');
+          if (!ans) {
+            evalCell.innerHTML = '<span class="qd-eval-badge qd-eval-none">–</span>';
+          } else {
+            let cellClass = 'cell-wrong';
+            let icon = 'close';
+            let text = '0p';
+            if (ans.eval_status === 'CORRECT') {
+              cellClass = 'cell-correct';
+              icon = 'check';
+              text = `${ans.points_earned}p`;
+            } else if (ans.eval_status === 'PARTIAL') {
+              cellClass = 'cell-partial';
+              icon = 'remove';
+              text = `${ans.points_earned}p`;
+            }
+
+            if (isSessionActive) {
+              const evalBtn = document.createElement('button');
+              evalBtn.type = 'button';
+              evalBtn.className = `matrix-cell ${cellClass}`;
+              evalBtn.title = 'Kattints az értékelés váltásához (Teljes → Részpont → Hibás)';
+              evalBtn.innerHTML = `<span class="material-symbols-outlined" style="font-size: 14px; margin-right: 2px;">${icon}</span>${text}`;
+              evalBtn.addEventListener('click', async () => {
+                let nextStatus = 'CORRECT';
+                if (ans.eval_status === 'CORRECT') nextStatus = 'PARTIAL';
+                else if (ans.eval_status === 'PARTIAL') nextStatus = 'WRONG';
+                else nextStatus = 'CORRECT';
+
+                evalBtn.disabled = true;
+                const ok = await overrideCell(ans.id, nextStatus);
+                if (!ok) evalBtn.disabled = false;
+              });
+              evalCell.appendChild(evalBtn);
+            } else {
+              evalCell.innerHTML = `<span class="matrix-cell ${cellClass} cell-locked"><span class="material-symbols-outlined" style="font-size: 14px; margin-right: 2px;">${icon}</span>${text}</span>`;
+            }
+          }
+
           answersBody.appendChild(tr);
         });
       }
@@ -1353,18 +1408,30 @@
         if (participants.length === 0) {
           statsBadge.textContent = 'Még nem csatlakozott tanuló';
         } else {
-          statsBadge.textContent = `${answeredCount} / ${participants.length} tanuló válaszolt • ${correctCount} helyes, ${wrongCount} hibás`;
+          const statParts = [`${correctCount} helyes`];
+          if (partialCount > 0) statParts.push(`${partialCount} részpontos`);
+          statParts.push(`${wrongCount} hibás`);
+          statsBadge.textContent = `${answeredCount} / ${participants.length} tanuló válaszolt • ${statParts.join(', ')}`;
         }
       }
-    }
 
-    openModal('modal-question-detail');
+      if (!keepOpen) {
+        openModal('modal-question-detail');
+        if (highlightedRow) {
+          setTimeout(() => {
+            try { highlightedRow.scrollIntoView({ behavior: 'smooth', block: 'center' }); } catch {}
+          }, 60);
+        }
+      }
+    } else if (!keepOpen) {
+      openModal('modal-question-detail');
+    }
   }
 
   // Globálisan is elérhetővé tesszük a konzolos diagnosztikához és teszteléshez
   window.openQuestionDetailModal = openQuestionDetailModal;
 
-  // 1-kattintásos tanári felülbírálás
+  // 1-kattintásos tanári felülbírálás (a kérdésrészletező modalból)
   async function overrideCell(answerId, nextStatus) {
     try {
       const res = await fetch(`/api/admin/answers/${answerId}/override`, {
@@ -1375,9 +1442,12 @@
       if (!res.ok) {
         const err = await res.json();
         showAdminAlert('⚠️ Értékelési hiba', err.error || 'Hiba a felülbíráláskor!');
+        return false;
       }
+      return true;
     } catch (err) {
       console.error('Hiba a felülbíráláskor:', err);
+      return false;
     }
   }
 

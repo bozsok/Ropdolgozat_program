@@ -2028,8 +2028,9 @@ router.get('/admin/export/html/:sessionId', requireAdminAuth, (req, res) => {
   req.routeLogged = 'admin.export_results';
   try {
     const html = exporter.generateInteractiveHtml(req.params.sessionId);
+    const filename = exporter.getExportFilename(req.params.sessionId, 'html');
     res.setHeader('Content-Type', 'text/html; charset=utf-8');
-    res.setHeader('Content-Disposition', `attachment; filename="eredmenyek_${req.params.sessionId}.html"`);
+    res.setHeader('Content-Disposition', exporter.buildContentDisposition(filename));
     res.send(html);
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -2040,8 +2041,9 @@ router.get('/admin/export/zip/:sessionId', requireAdminAuth, (req, res) => {
   req.routeLogged = 'admin.export_results';
   try {
     const archive = exporter.createIndividualZipStream(req.params.sessionId);
+    const filename = exporter.getExportFilename(req.params.sessionId, 'zip');
     res.setHeader('Content-Type', 'application/zip');
-    res.setHeader('Content-Disposition', `attachment; filename="egyeni_ertekelesek_${req.params.sessionId}.zip"`);
+    res.setHeader('Content-Disposition', exporter.buildContentDisposition(filename));
     archive.pipe(res);
     archive.finalize();
   } catch (err) {

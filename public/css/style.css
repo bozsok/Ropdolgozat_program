@@ -6049,6 +6049,19 @@ body.modal-open {
   color: var(--text-muted, #5a4138);
 }
 
+.qd-eval-cell .matrix-cell {
+  font-family: inherit;
+}
+
+.qd-eval-cell .matrix-cell:disabled {
+  cursor: wait;
+  opacity: 0.7;
+}
+
+.qd-table tbody tr.qd-row-highlight {
+  background-color: rgba(37, 99, 235, 0.07);
+}
+
 /* ==========================================================================
    TESZTSZERKESZTŐ IN-LINE BESZÚRÁS ÉS DRAG & DROP ÁTRENDEZÉS
    ========================================================================== */

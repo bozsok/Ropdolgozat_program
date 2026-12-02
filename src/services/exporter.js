@@ -863,11 +863,12 @@ function createIndividualZipStream(sessionId) {
 </body>
 </html>`;
 
-    // Fájlnév tisztítása az ékezetes karakterek kezelésével és névütközés elleni védelemmel
-    const cleanBaseName = p.student_name.replace(/[/\\?%*:|"<>]/g, '').trim() || 'tanulo';
-    let fileName = `${cleanBaseName}_ertekeles.html`;
+    // Fájlnév tisztítása: "tanuló neve - teszt neve.html" (névütközés elleni védelemmel)
+    const cleanStudentName = sanitizeFileNamePart(p.student_name, 'tanulo');
+    const cleanQuizTitle = sanitizeFileNamePart(session.quiz_title, 'teszt');
+    let fileName = `${cleanStudentName} - ${cleanQuizTitle}.html`;
     if (usedFileNames.has(fileName)) {
-      fileName = `${cleanBaseName}_${p.id}_ertekeles.html`;
+      fileName = `${cleanStudentName} (${p.id}) - ${cleanQuizTitle}.html`;
     }
     usedFileNames.add(fileName);
     archive.append(studentHtml, { name: fileName });
@@ -876,8 +877,70 @@ function createIndividualZipStream(sessionId) {
   return archive;
 }
 
+/**
+ * Windows-kompatibilis fájlnévrész tisztítása (tiltott karakterek eltávolítása, ékezetek megtartása)
+ */
+function sanitizeFileNamePart(str, fallback = 'dokumentum') {
+  const cleaned = String(str || '')
+    .replace(/[/\\?%*:|"<>]/g, '')
+    .replace(/\s+/g, ' ')
+    .replace(/[. ]+$/g, '')
+    .trim();
+  return cleaned || fallback;
+}
+
+/**
+ * Dolgozat indítási dátumának formázása ÉÉÉÉ-HH-NN alakra
+ */
+function formatSessionDateIso(startedAt) {
+  if (startedAt) {
+    const m = String(startedAt).match(/^(\d{4}-\d{2}-\d{2})/);
+    if (m) return m[1];
+  }
+  const now = new Date();
+  const y = now.getFullYear();
+  const mo = String(now.getMonth() + 1).padStart(2, '0');
+  const d = String(now.getDate()).padStart(2, '0');
+  return `${y}-${mo}-${d}`;
+}
+
+/**
+ * Exportált fájl nevének előállítása Socrative-stílusú konvenció szerint
+ * - html: "osztály - ÉÉÉÉ-HH-NN - teszt neve.html"
+ * - zip:  "ÉÉÉÉ-HH-NN - teszt neve.zip"
+ */
+function getExportFilename(sessionId, type) {
+  const session = sessionRepo.getSessionById(sessionId);
+  if (!session) {
+    return type === 'zip' ? `egyeni_ertekelesek_${sessionId}.zip` : `eredmenyek_${sessionId}.html`;
+  }
+  const dateStr = formatSessionDateIso(session.started_at);
+  const quizTitle = sanitizeFileNamePart(session.quiz_title, 'teszt');
+  if (type === 'zip') {
+    return `${dateStr} - ${quizTitle}.zip`;
+  }
+  const rawClass = String(session.class_name || '').trim();
+  const classLabel = sanitizeFileNamePart(rawClass || (session.grade_level ? `${session.grade_level}. évf.` : 'osztály'), 'osztály');
+  return `${classLabel} - ${dateStr} - ${quizTitle}.html`;
+}
+
+/**
+ * RFC 5987 UTF-8 Content-Disposition fejléc ékezetes magyar fájlnevek hibátlan letöltéséhez
+ */
+function buildContentDisposition(utf8Filename) {
+  const safeUtf8 = String(utf8Filename || 'export').replace(/[\r\n"]/g, '');
+  const asciiFallback = safeUtf8
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^\x20-\x7E]/g, '_') || 'export';
+  const encoded = encodeURIComponent(safeUtf8).replace(/[!'()*]/g, c => '%' + c.charCodeAt(0).toString(16).toUpperCase());
+  return `attachment; filename="${asciiFallback}"; filename*=UTF-8''${encoded}`;
+}
+
 module.exports = {
   generateExcelReport,
   generateInteractiveHtml,
-  createIndividualZipStream
+  createIndividualZipStream,
+  getExportFilename,
+  buildContentDisposition
 };
