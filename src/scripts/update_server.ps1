@@ -485,6 +485,21 @@ try {
     }
   }
 
+  # Kivezetett vagy athelyezett korabbi fajlok celzott, visszagorgetheto eltavolitasa
+  # (A teljes public\ konyvtar a 2/5 lepesben a rollbackDir\app ala lementodott, hiba eseten visszaall!)
+  $retiredRelFiles = @(
+    'public\projector.html',
+    'public\print-report.html',
+    'public\favicon.ico'
+  )
+  foreach ($retRel in $retiredRelFiles) {
+    $stagePath = Join-Path $stage $retRel
+    $livePath = Join-Path $root $retRel
+    if ((-not (Test-Path -LiteralPath $stagePath)) -and (Test-Path -LiteralPath $livePath -PathType Leaf)) {
+      Remove-Item -LiteralPath $livePath -Force
+    }
+  }
+
   $prevLiveDbEnv = $env:DB_PATH
   try {
     $env:DB_PATH = $liveDb

@@ -14,8 +14,8 @@ cd /d "%~dp0"
 where node >nul 2>nul
 if %errorlevel% neq 0 goto no_node
 
-:: 2. Node.js verzio ellenorzese (minimum v22 LTS kovetelmeny)
-node -e "process.exit(parseInt(process.versions.node.split('.')[0]) >= 22 ? 0 : 1)"
+:: 2. Node.js verzio ellenorzese (minimum v22.11.0 LTS kovetelmeny - package.json engines szerint)
+node -e "const [maj, min] = process.versions.node.split('.').map(Number); process.exit((maj > 22 || (maj === 22 && min >= 11)) ? 0 : 1)"
 if %errorlevel% neq 0 goto old_node
 
 :: 3. node_modules csomag mappa ellenorzese
@@ -31,10 +31,12 @@ node src/db/init.js
 if %errorlevel% neq 0 goto db_error
 echo.
 
-:: 6. Eles uzemelesi kornyezeti valtozok (helyi diagnosztika bekapcsolva)
+:: 6. Eles uzemelesi kornyezeti valtozok (helyi diagnosztika es napi mentes bekapcsolva)
 if not defined DIAGNOSTICS_ENABLED set DIAGNOSTICS_ENABLED=true
-:: Egyedi tanari PIN es suti-titkositasi kulcs beallitasahoz vedd ki az alabbi sorok elejerol a :: jelet:
+if not defined AUTO_BACKUP_ENABLED set AUTO_BACKUP_ENABLED=true
+:: Egyedi tanari PIN, szigoru eles mod es kulcs beallitasahoz vedd ki az alabbi sorok elejerol a :: jelet:
 :: if not defined ADMIN_PIN set ADMIN_PIN=valassz_egyedi_jelszot
+:: if not defined REQUIRE_CUSTOM_PIN set REQUIRE_CUSTOM_PIN=true
 :: if not defined COOKIE_SECRET set COOKIE_SECRET=valassz_egyedi_titkos_kulcsot
 
 :: 7. Webszerver inditasa a 3000-es porton

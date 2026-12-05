@@ -68,7 +68,7 @@ async function runTests() {
   console.log(`✓ Dolgozat sikeresen elindítva! Session ID: ${session.id}, Státusz: ${session.status}`);
 
   console.log('\n--- 4. Teszt szabadon szerkeszthetőségének ellenőrzése indítás után ---');
-  const lockedState = quizRepo.isQuizLocked(quiz.id);
+  const lockedState = Boolean(quizRepo.getQuizById(quiz.id).locked_at);
   console.log(`✓ Kvíz zárolás nélküli állapota indítás után: ${!lockedState ? 'SZABADON SZERKESZTHETŐ (SIKER!)' : 'ZÁROLT (HIBA!)'}`);
   if (lockedState) throw new Error('A teszt feleslegesen zárolódott indításkor!');
 

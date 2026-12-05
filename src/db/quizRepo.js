@@ -165,15 +165,6 @@ function getQuizById(quizId, isStudentView = false, includeDeleted = false) {
 }
 
 /**
- * Teszt zároltságának ellenőrzése
- */
-function isQuizLocked(quizId) {
-  const stmt = db.prepare('SELECT locked_at FROM quizzes WHERE id = ?');
-  const row = stmt.get(quizId);
-  return !!(row && row.locked_at !== null);
-}
-
-/**
  * ============================================================================
  * KÉPKEZELŐ ÉS KVÍZ ALMAPPA SEGÉDFÜGGVÉNYEK
  * ============================================================================
@@ -1836,7 +1827,6 @@ module.exports = {
   getSubjects,
   getQuizzes,
   getQuizById,
-  isQuizLocked,
   createQuiz,
   updateQuiz,
   saveSingleQuestion,

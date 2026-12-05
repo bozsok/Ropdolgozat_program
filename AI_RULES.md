@@ -12,7 +12,7 @@ Ezeket a szabályokat az AI ügynöknek **minden egyes fájl létrehozásakor é
    - **TILOS** a HTML/CSS/JS fájlokba külső URL-eket írni (pl. `https://cdn.tailwindcss.com`, `https://fonts.googleapis.com`, `https://cdnjs.cloudflare.com`, `https://unpkg.com`).
    - Minden CSS-t helyben a `public/css/style.css` fájlban kell megírni.
    - A Socket.io kliens szkriptet a szerver saját beépített végpontjáról (`/socket.io/socket.io.js`) kell betölteni.
-   - Ikonokhoz kizárólag beágyazott (inline) `<svg>` elemeket vagy natív Unicode karaktereket szabad használni.
+   - Ikonokhoz kizárólag a helyben tárolt offline `Material Symbols Outlined` betűkészletet (`public/fonts/`), beágyazott (inline) `<svg>` elemeket vagy natív Unicode karaktereket szabad használni (külső ikon-CDN tilos!).
 
 2. **PUSKÁZÁSGÁTLÓ ADATBIZTONSÁG – TILOS LEKÜLDENI A HELYES VÁLASZT!**
    - Amikor egy diák lekéri az aktív teszt kérdéseit (`/api/session/questions` vagy WebSocket eseményen keresztül), a szervernek **kötelező kiszűrnie** (törölnie) a `correct_answer` és az `explanation` mezőket a JSON válaszból!

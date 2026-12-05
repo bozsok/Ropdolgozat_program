@@ -245,3 +245,19 @@ adminPin: process.env.ADMIN_PIN || 'admin123',
 ### 5. Törött képikonok jelennek meg a tesztekben a szerveren
 * **Ok:** A `data/ropdolgozat.db` adatbázis csak a képek elérési útvonalát tárolja, maguk a képfájlok a `data/uploads/` mappában vannak. Ha csak a `.db` fájl lett átmásolva, a képek hiányoznak a szerverről.
 * **Megoldás:** Másold át a teljes `data/uploads/` mappát (minden almappájával együtt) a szerver `C:\Ropdolgozat\data\uploads\` könyvtárába, vagy használd a tanári felület **Beállítások és mentés → Teljes rendszermentés (.zip) / Visszaállítás** funkcióját, amely az adatbázist és az összes képet együtt viszi át.
+
+---
+
+### 6. Helyi átállítási lépések függőség- és biztonsági frissítésnél (v1.37.24+)
+Mivel a `frissitsd_a_szervert.bat` szándékosan megőrzi a meglévő `node_modules/` mappát, a `config.js` és a `start_server.bat` fájlt, függőségcserét vagy új indítási beállítást tartalmazó kiadásnál az alábbi sorrendet kövesd az iskolai szerveren:
+1. **Szerver szabályos leállítása** (`Ctrl+C` a `start_server.bat` ablakban).
+2. **Programfrissítés futtatása:** másold be az `Okoskodo_frissites_v*.zip` csomagot a `C:\Ropdolgozat\` mappába, és futtasd a `frissitsd_a_szervert.bat` fájlt.
+3. **Függőségek cseréje (ha a frissítő `package-lock.json` változást jelez):** másold át pendrive-ról a friss `node_modules/` mappát a szerver `C:\Ropdolgozat\node_modules\` könyvtárába *(a régi `node_modules` törlése után)*.
+4. **`start_server.bat` frissítése:** ellenőrizd, hogy szerepeljenek benne a kívánt sorok:
+   ```bat
+   if not defined AUTO_BACKUP_ENABLED set AUTO_BACKUP_ENABLED=true
+   if not defined ADMIN_PIN set ADMIN_PIN=sajat_eros_jelszo
+   if not defined REQUIRE_CUSTOM_PIN set REQUIRE_CUSTOM_PIN=true
+   ```
+5. **Célgépes ellenőrzés:** futtasd az `ellenorizd_a_szervert.bat` fájlt, és győződj meg róla, hogy a frissített csomagverziók (`multer` 2.x, `ws`, `engine.io`), az egyedi PIN, a `.cookie_secret` és a `.NET Framework` állapota rendben van.
+6. **Indítás és mentéspróba:** indítsd el a szervert a `start_server.bat`-tal, ellenőrizd a tanári bejelentkezést, majd az első elkészült napi mentés (`data/auto_backups/`) visszaállíthatóságát is teszteld elkülönített példányon.

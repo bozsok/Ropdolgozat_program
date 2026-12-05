@@ -15,14 +15,16 @@ router.get('/admin', (req, res) => {
   res.sendFile(path.join(config.publicDir, 'admin.html'));
 });
 
-// Tanári másodlagos kivetítő monitor (PIN védelem)
+const protectedViewsDir = path.join(__dirname, '..', 'views');
+
+// Tanári másodlagos kivetítő monitor (PIN védelem, nem publikus sablonból kiszolgálva)
 router.get('/projector', requireAdminAuth, (req, res) => {
-  res.sendFile(path.join(config.publicDir, 'projector.html'));
+  res.sendFile(path.join(protectedViewsDir, 'projector.html'));
 });
 
-// Nyomtatható A4-es egyéni értékelőlapok sablonja (PIN védelem)
+// Nyomtatható A4-es egyéni értékelőlapok sablonja (PIN védelem, nem publikus sablonból kiszolgálva)
 router.get('/print', requireAdminAuth, (req, res) => {
-  res.sendFile(path.join(config.publicDir, 'print-report.html'));
+  res.sendFile(path.join(protectedViewsDir, 'print-report.html'));
 });
 
 module.exports = router;

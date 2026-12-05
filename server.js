@@ -40,13 +40,8 @@ server.on('connection', (socket) => {
   });
 });
 
-// Socket.io inicializálása
-const io = new Server(server, {
-  cors: {
-    origin: '*',
-    methods: ['GET', 'POST']
-  }
-});
+// Socket.io inicializálása (azonos originről kiszolgált kliensekhez, globális wildcard CORS nélkül)
+const io = new Server(server);
 
 // io példány és aktív háttérművelet-követés elérhetővé tétele a routerekben
 app.set('io', io);
@@ -61,8 +56,12 @@ app.set('trackAsyncOperation', (promise) => {
 // Socket.io órai eseménykezelő regisztrálása
 initLiveHandler(io);
 
-// 1. Kérésazonosító (X-Request-Id) és futásidőmérés middleware (minden kérés legelső lépéseként)
+// 1. Kérésazonosító (X-Request-Id), globális biztonsági fejlécek és futásidőmérés middleware
 app.use((req, res, next) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('X-Frame-Options', 'SAMEORIGIN');
+  res.setHeader('Referrer-Policy', 'no-referrer');
+
   if (isShuttingDown) {
     res.setHeader('Connection', 'close');
     return res.status(503).json({ success: false, message: 'A kiszolgáló leállás alatt van!' });
@@ -212,12 +211,28 @@ app.use('/uploads', express.static(config.uploadsDir, {
 app.use('/api', apiRoutes);
 app.use('/', viewRoutes);
 
-// Globális hibakezelő middleware
+// Globális hibakezelő middleware (váratlan 500-as hibáknál belső részletek kiszivárgása nélkül)
 app.use((err, req, res, next) => {
-  console.error('Kiszolgálói hiba:', err);
-  res.status(err.status || 500).json({
+  const reqId = req && req.requestId ? req.requestId : 'unknown';
+  console.error(`Kiszolgálói hiba [${reqId}]:`, err);
+
+  let statusCode = 500;
+  if (err && err.name === 'MulterError') {
+    statusCode = err.code === 'LIMIT_FILE_SIZE' ? 413 : 400;
+  } else {
+    const rawStatus = Number.isInteger(err && err.statusCode) ? err.statusCode : (err && err.status);
+    if (Number.isInteger(rawStatus) && rawStatus >= 400 && rawStatus <= 599) {
+      statusCode = rawStatus;
+    }
+  }
+
+  const isClientError = statusCode >= 400 && statusCode < 500;
+  res.status(statusCode).json({
     success: false,
-    message: err.message || 'Belső szerverhiba történt!'
+    message: isClientError && err && err.message
+      ? err.message
+      : `Belső szerverhiba történt! (Kérésazonosító: ${reqId})`,
+    requestId: reqId
   });
 });
 
@@ -237,6 +252,12 @@ function getNetworkAddresses() {
 
 // Szerver indítása (alapértelmezetten a 3000-es porton minden IPv4 hálózati csatolón)
 function startServer(options = {}) {
+  if (process.env.REQUIRE_CUSTOM_PIN === 'true' && (auth.isDefaultAdminPin() || !String(config.adminPin || '').trim())) {
+    return Promise.reject(
+      new Error('Szigorú éles módban (REQUIRE_CUSTOM_PIN=true) a gyári vagy üres tanári PIN nem engedélyezett! Állíts be egyedi ADMIN_PIN értéket a start_server.bat fájlban!')
+    );
+  }
+
   const listenPort = options.port !== undefined ? options.port : config.port;
   const listenHost = options.host || process.env.HOST || '0.0.0.0';
 
@@ -257,6 +278,29 @@ function startServer(options = {}) {
         quizRepo.cleanExpiredTempImages();
       } catch (e) {
         console.warn('Elavult temp képek takarításakor figyelmeztetés:', e.message);
+      }
+
+      // Automatikus napi rendszermentés (ha AUTO_BACKUP_ENABLED=true, pl. start_server.bat-ból)
+      if (process.env.AUTO_BACKUP_ENABLED === 'true') {
+        const backupService = require('./src/services/backup');
+        const autoBackupDir = process.env.AUTO_BACKUP_DIR || path.join(path.dirname(config.dbPath), 'auto_backups');
+        const keepCount = parseInt(process.env.AUTO_BACKUP_KEEP_DAYS || '14', 10);
+        const runAutoBackup = () => {
+          if (isShuttingDown) return;
+          backupService.createScheduledBackupFile(autoBackupDir, { keepCount })
+            .then((res) => {
+              if (res && !res.skipped) {
+                console.log(`[AutoBackup] Napi rendszermentés elkészült: ${res.path}`);
+              }
+            })
+            .catch((err) => {
+              console.warn('[AutoBackup] Napi mentés sikertelen:', err.message);
+            });
+        };
+        const initialTimer = setTimeout(runAutoBackup, 60 * 1000);
+        if (typeof initialTimer.unref === 'function') initialTimer.unref();
+        const hourlyTimer = setInterval(runAutoBackup, 60 * 60 * 1000);
+        if (typeof hourlyTimer.unref === 'function') hourlyTimer.unref();
       }
 
       // Szerver indulási diagnosztikai esemény rögzítése

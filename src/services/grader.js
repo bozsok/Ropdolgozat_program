@@ -1,3 +1,5 @@
+const config = require('../../config');
+
 /**
  * grader.js - Válaszok automatikus kiértékelése és KRÉTA érdemjegy számítás
  */
@@ -321,13 +323,31 @@ function normalizeShortLenient(str) {
  * @param {Object} thresholds - Ponthatárok pl. { 2: 30, 3: 55, 4: 75, 5: 90 }
  * @returns {number} 1 | 2 | 3 | 4 | 5
  */
-function calculateGrade(percentage, thresholds = { 2: 30, 3: 55, 4: 75, 5: 90 }) {
-  const pct = Math.round(Number(percentage) || 0);
+function getDefaultGradeThresholds() {
+  return { ...config.defaultGradeThresholds };
+}
 
-  const t5 = Number(thresholds[5] ?? thresholds['5'] ?? 90);
-  const t4 = Number(thresholds[4] ?? thresholds['4'] ?? 75);
-  const t3 = Number(thresholds[3] ?? thresholds['3'] ?? 55);
-  const t2 = Number(thresholds[2] ?? thresholds['2'] ?? 30);
+function parseGradeThresholds(raw) {
+  if (!raw) return getDefaultGradeThresholds();
+  if (typeof raw === 'object') return { ...getDefaultGradeThresholds(), ...raw };
+  try {
+    const parsed = JSON.parse(raw);
+    if (parsed && typeof parsed === 'object') {
+      return { ...getDefaultGradeThresholds(), ...parsed };
+    }
+  } catch {}
+  return getDefaultGradeThresholds();
+}
+
+function calculateGrade(percentage, thresholds = config.defaultGradeThresholds) {
+  const pct = Math.round(Number(percentage) || 0);
+  const defaults = config.defaultGradeThresholds;
+  const t = thresholds || defaults;
+
+  const t5 = Number(t[5] ?? t['5'] ?? defaults[5]);
+  const t4 = Number(t[4] ?? t['4'] ?? defaults[4]);
+  const t3 = Number(t[3] ?? t['3'] ?? defaults[3]);
+  const t2 = Number(t[2] ?? t['2'] ?? defaults[2]);
 
   if (pct >= t5) return 5;
   if (pct >= t4) return 4;
@@ -359,6 +379,8 @@ module.exports = {
   normalizeText,
   evaluateAnswer,
   calculateGrade,
-  getGradeText
+  getGradeText,
+  getDefaultGradeThresholds,
+  parseGradeThresholds
 };
 

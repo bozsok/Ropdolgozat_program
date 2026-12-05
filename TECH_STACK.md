@@ -17,7 +17,7 @@ A könnyű karbantarthatóság, a hordozhatóság és a gyors AI-alapú fejleszt
 ## 2. Szoftverkomponensek és Csomagok (`package.json`)
 
 ### 2.1. Backend (Szerveroldal)
-- **Futási környezet:** `Node.js` (v20 LTS vagy v22 LTS – akár Portable `.zip` verzióként is futtatható).
+- **Futási környezet:** `Node.js` (v22.x LTS, `>= 22.11.0`; lásd `package.json` `engines`).
 - **Webszerver keretrendszer:** `express` (v4.x) – gyors, stabil HTTP útválasztás és API végpontok.
 - **Hitelesítés (Tanári PIN):** `cookie-parser` (vagy egyszerű natív cookie/token middleware) a tanári `/admin` és `/projector` végpontok védelméhez.
 - **Adatbázis-motor:** `better-sqlite3` – szinkron, extrém gyors, C++ alapú SQLite meghajtó Node.js-hez. Kötelezően `PRAGMA journal_mode = WAL;` beállítással futtatva a konkurens olvasás/írás érdekében.
@@ -29,7 +29,7 @@ A könnyű karbantarthatóság, a hordozhatóság és a gyors AI-alapú fejleszt
 ### 2.2. Frontend (Kliensoldal – 100% Offline)
 - **HTML / Sablonok:** Tiszta HTML5 + Vanilla JavaScript (ES6+), dinamikus DOM-manipulációval.
 - **Stílus (CSS):** Lokálisan tárolt CSS változók és segédosztályok (offline Tailwind CSS vagy strukturált modern CSS Grid/Flexbox) + `monospace` kódblokk formázás + `@media print` szabályok az A4-es PDF generáláshoz.
-- **Ikonok:** Beágyazott inline SVG ikonok (nincs külső FontAwesome vagy Google Icons CDN!).
+- **Ikonok:** Helyben tárolt offline `Material Symbols Outlined` ikon-betűkészlet (`public/fonts/`) és beágyazott inline SVG ikonok (nincs külső FontAwesome vagy Google Icons CDN!).
 
 ---
 

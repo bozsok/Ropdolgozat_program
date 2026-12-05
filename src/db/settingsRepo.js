@@ -1,24 +1,10 @@
 const db = require('./init');
 const config = require('../../config');
 
-// Rendszerbeállítások tábla meglétének biztosítása
-db.exec(`
-  CREATE TABLE IF NOT EXISTS system_settings (
-      key TEXT PRIMARY KEY,
-      value TEXT NOT NULL,
-      updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
-  );
-`);
-
 /**
- * Alapértelmezett értékelési határok és tantermi beállítások
+ * Alapértelmezett értékelési határok és tantermi beállítások (egyetlen forrás: config.defaultGradeThresholds)
  */
-const DEFAULT_GRADE_THRESHOLDS = {
-  5: 90,
-  4: 75,
-  3: 55,
-  2: 30
-};
+const DEFAULT_GRADE_THRESHOLDS = { ...config.defaultGradeThresholds };
 
 const DEFAULT_CLASSROOM_SETTINGS = {
   anonym_mode_default: false,

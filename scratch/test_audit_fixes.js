@@ -5,6 +5,7 @@ const http = require('http');
 const { EventEmitter } = require('events');
 const { spawnSync } = require('child_process');
 const os = require('os');
+const zlib = require('zlib');
 const config = require('../config');
 const db = require('../src/db/init');
 const auth = require('../src/middleware/auth');
@@ -114,9 +115,18 @@ async function runTests() {
     assert.ok(setCookie, 'Bejelentkezéskor süti kell!');
     const cookieHeader = setCookie.split(';')[0];
 
-    // Bejelentkezve a /projector és az /api/auth/check működik
+    // Bejelentkezve a /projector, /print és az /api/auth/check működik, és globális biztonsági fejlécek jelen vannak
+    assert.strictEqual(fs.existsSync(path.join(config.publicDir, 'projector.html')), false, 'projector.html nem lehet a public/ mappában!');
+    assert.strictEqual(fs.existsSync(path.join(config.publicDir, 'print-report.html')), false, 'print-report.html nem lehet a public/ mappában!');
+
     const projPageAuth = await httpReq(port, '/projector', { headers: { Cookie: cookieHeader } });
     assert.strictEqual(projPageAuth.status, 200, 'Bejelentkezett tanár elérje a /projector oldalt!');
+    assert.strictEqual(projPageAuth.headers['x-content-type-options'], 'nosniff');
+    assert.strictEqual(projPageAuth.headers['x-frame-options'], 'SAMEORIGIN');
+    assert.strictEqual(projPageAuth.headers['referrer-policy'], 'no-referrer');
+
+    const printPageAuth = await httpReq(port, '/print', { headers: { Cookie: cookieHeader } });
+    assert.strictEqual(printPageAuth.status, 200, 'Bejelentkezett tanár elérje a /print oldalt!');
 
     const checkAuth = await httpReq(port, '/api/auth/check', { headers: { Cookie: cookieHeader } });
     assert.strictEqual(checkAuth.json.isAuthenticated, true);
@@ -369,12 +379,136 @@ async function runTests() {
     assert.strictEqual(truncHttpRes.status, 400, 'Csonkolt ZIP esetén a /api/admin/restore végpontnak 400-as HTTP státuszkódot kell adnia!');
     assert.ok(truncHttpRes.json && truncHttpRes.json.error, 'Csonkolt ZIP esetén érvényes JSON hibaüzenet kell!');
 
+    // 4. LÉPÉS (4. rész): Hamisított fejlécű ZIP írás közbeni (stream) méretkorlát-tesztje
+    // A fejléc 100 bájtot hazudik (átjut az 1024 bájtos előzetes ellenőrzésen), de 8192 valódi bájtra bomlik ki!
+    const rawPayload = Buffer.alloc(8192, 0x41);
+    const deflated = zlib.deflateRawSync(rawPayload);
+    const entryNameBuf = Buffer.from('data/ropdolgozat.db', 'utf8');
+    const fakeDeclaredSize = 100;
+    // CRC32 (a stream-olvasás az 1024. bájt túllépésekor megszakad, mielőtt a stream végére érne)
+    const lfh = Buffer.alloc(30 + entryNameBuf.length);
+    lfh.writeUInt32LE(0x04034b50, 0); // local file header signature
+    lfh.writeUInt16LE(20, 4);         // version needed
+    lfh.writeUInt16LE(0, 6);          // flags
+    lfh.writeUInt16LE(8, 8);          // method: deflate
+    lfh.writeUInt32LE(0, 14);         // crc32
+    lfh.writeUInt32LE(deflated.length, 18);
+    lfh.writeUInt32LE(fakeDeclaredSize, 22);
+    lfh.writeUInt16LE(entryNameBuf.length, 26);
+    entryNameBuf.copy(lfh, 30);
+
+    const cdOffset = lfh.length + deflated.length;
+    const cdh = Buffer.alloc(46 + entryNameBuf.length);
+    cdh.writeUInt32LE(0x02014b50, 0); // central dir signature
+    cdh.writeUInt16LE(20, 4);         // version made by
+    cdh.writeUInt16LE(20, 6);         // version needed
+    cdh.writeUInt16LE(8, 10);         // method: deflate
+    cdh.writeUInt32LE(0, 16);         // crc32
+    cdh.writeUInt32LE(deflated.length, 20);
+    cdh.writeUInt32LE(fakeDeclaredSize, 24);
+    cdh.writeUInt16LE(entryNameBuf.length, 28);
+    cdh.writeUInt32LE(0, 42);         // local header offset
+    entryNameBuf.copy(cdh, 46);
+
+    const eocd = Buffer.alloc(22);
+    eocd.writeUInt32LE(0x06054b50, 0); // EOCD signature
+    eocd.writeUInt16LE(1, 8);          // entries on disk
+    eocd.writeUInt16LE(1, 10);         // total entries
+    eocd.writeUInt32LE(cdh.length, 12);
+    eocd.writeUInt32LE(cdOffset, 16);
+
+    const spoofedZipPath = path.join(path.dirname(config.dbPath), 'spoofed_size_bomb.zip');
+    fs.writeFileSync(spoofedZipPath, Buffer.concat([lfh, deflated, cdh, eocd]));
+    let streamLimitBlocked = false;
+    try {
+      process.env.RESTORE_MAX_BYTES = '1024';
+      backup.restoreSystemBackup(spoofedZipPath);
+    } catch (streamErr) {
+      streamLimitBlocked = streamErr.statusCode === 413;
+    } finally {
+      if (prevMaxRestore === undefined) delete process.env.RESTORE_MAX_BYTES;
+      else process.env.RESTORE_MAX_BYTES = prevMaxRestore;
+      if (fs.existsSync(spoofedZipPath)) fs.unlinkSync(spoofedZipPath);
+    }
+    assert.strictEqual(streamLimitBlocked, true, 'Hamisított fejlécű ZIP-nél az írás közbeni másolóciklusnak 413-mal meg kell állnia!');
+
     backup.restoreSystemBackup(auditBackupZip);
     if (fs.existsSync(auditBackupZip)) fs.unlinkSync(auditBackupZip);
 
     assert.strictEqual(fs.existsSync(beforeImg), true, 'A mentéskori képnek vissza kell állnia!');
     assert.strictEqual(fs.existsSync(afterImg), false, 'A mentés utáni későbbi képnek el kell tűnnie visszaállításkor!');
     console.log('✓ Rendszermentés visszaállítása tiltott aktív dolgozatnál, méretkorláttal védett, és tisztán cseréli a képtárat.');
+
+    // 6. TESZT: Multer 2.x képfeltöltés (érvényes PNG -> 200, tiltott .txt -> elutasítva)
+    console.log('\n--- 6. TESZT: Multer 2.x képfeltöltés és napi automatikus mentés ---');
+    const loginRes3 = await httpReq(port, '/api/auth/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: { pin: config.adminPin }
+    });
+    const adminCookie3 = (loginRes3.headers['set-cookie'] || [])[0].split(';')[0];
+    const pngTiny = Buffer.from('89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000a49444154789c63000100000500010d0a2db40000000049454e44ae426082', 'hex');
+    const imgBoundary = '----AuditImgBoundary7MA4YWxkTrZu0gW';
+    const pngBody = Buffer.concat([
+      Buffer.from(`--${imgBoundary}\r\nContent-Disposition: form-data; name="image"; filename="ok.png"\r\nContent-Type: image/png\r\n\r\n`, 'utf8'),
+      pngTiny,
+      Buffer.from(`\r\n--${imgBoundary}--\r\n`, 'utf8')
+    ]);
+    const uploadOk = await httpReq(port, '/api/admin/upload-image', {
+      method: 'POST',
+      headers: {
+        Cookie: adminCookie3,
+        'Content-Type': `multipart/form-data; boundary=${imgBoundary}`,
+        'Content-Length': pngBody.length
+      },
+      body: pngBody
+    });
+    assert.strictEqual(uploadOk.status, 200, 'Multer 2.x érvényes PNG képfeltöltés sikeres legyen!');
+    assert.ok(uploadOk.json && uploadOk.json.imagePath, 'A feltöltött kép útvonala visszatérjen!');
+
+    const badFileBody = Buffer.concat([
+      Buffer.from(`--${imgBoundary}\r\nContent-Disposition: form-data; name="image"; filename="evil.txt"\r\nContent-Type: text/plain\r\n\r\nhello`, 'utf8'),
+      Buffer.from(`\r\n--${imgBoundary}--\r\n`, 'utf8')
+    ]);
+    const uploadBad = await httpReq(port, '/api/admin/upload-image', {
+      method: 'POST',
+      headers: {
+        Cookie: adminCookie3,
+        'Content-Type': `multipart/form-data; boundary=${imgBoundary}`,
+        'Content-Length': badFileBody.length
+      },
+      body: badFileBody
+    });
+    assert.notStrictEqual(uploadBad.status, 200, 'Tiltott kiterjesztésű fájlt a Multer 2.x utasítsa el!');
+
+    // Automatikus napi mentés + duplikáció-elkerülés
+    const autoDir = path.join(path.dirname(config.dbPath), 'test_auto_backups');
+    const b1 = await backup.createScheduledBackupFile(autoDir, { keepCount: 2 });
+    assert.strictEqual(b1.skipped, false, 'Az első napi mentésnek el kell készülnie!');
+    assert.strictEqual(fs.existsSync(b1.path), true, 'A napi mentésfájlnak léteznie kell!');
+    const b2 = await backup.createScheduledBackupFile(autoDir, { keepCount: 2 });
+    assert.strictEqual(b2.skipped, true, 'Ugyanazon a napon ne készítsen duplikált napi mentést!');
+    assert.strictEqual(b2.reason, 'already_exists_today');
+    fs.rmSync(autoDir, { recursive: true, force: true });
+
+    // REQUIRE_CUSTOM_PIN=true elutasítja a gyári PIN-t
+    const prevStrict = process.env.REQUIRE_CUSTOM_PIN;
+    process.env.REQUIRE_CUSTOM_PIN = 'true';
+    let strictRejected = false;
+    try {
+      if (auth.isDefaultAdminPin()) {
+        await startServer({ port: 0, host: '127.0.0.1', silent: true });
+      } else {
+        strictRejected = true;
+      }
+    } catch (strictErr) {
+      strictRejected = String(strictErr.message || '').includes('REQUIRE_CUSTOM_PIN');
+    } finally {
+      if (prevStrict === undefined) delete process.env.REQUIRE_CUSTOM_PIN;
+      else process.env.REQUIRE_CUSTOM_PIN = prevStrict;
+    }
+    assert.strictEqual(strictRejected, true, 'REQUIRE_CUSTOM_PIN=true esetén gyári PIN-nel nem indulhat el a szerver!');
+    console.log('✓ Multer 2.x képfeltöltés, napi automatikus mentés és REQUIRE_CUSTOM_PIN mód igazolt.');
   } finally {
     await gracefulShutdown('AUDIT_TEST_DONE');
   }

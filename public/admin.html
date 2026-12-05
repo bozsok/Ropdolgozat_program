@@ -7,7 +7,7 @@
   <link rel="icon" type="image/png" href="/img/favicon.png">
   <link rel="preload" href="/fonts/nunito-sans-latin.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="/fonts/nunito-sans-latin-ext.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="/css/style.css?v=1.37.15">
+  <link rel="stylesheet" href="/css/style.css?v=1.37.24">
   <style>
     /* Admin specifikus elrendezés (Tilos az !important) */
     .admin-container {
@@ -108,6 +108,15 @@
 
   <!-- Fő Tartalom -->
   <main id="admin-main-container" class="admin-container" style="display: none;">
+    <div id="default-pin-warning" class="default-pin-warning" role="alert" style="display: none; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 16px; margin-bottom: 16px; border-radius: 10px; background: #fffbeb; border: 1px solid #f59e0b; color: #92400e; font-size: 0.9rem;">
+      <div style="display: flex; align-items: center; gap: 10px;">
+        <span class="material-symbols-outlined" style="font-size: 20px; color: #d97706;">warning</span>
+        <span><strong>Biztonsági figyelmeztetés:</strong> Jelenleg a gyári tanári PIN aktív. Éles iskolai használathoz állíts be egyedi <code>ADMIN_PIN</code> jelszót a <code>start_server.bat</code> fájlban!</span>
+      </div>
+      <button type="button" id="btn-dismiss-pin-warning" aria-label="Figyelmeztetés bezárása" style="background: transparent; border: none; color: #92400e; cursor: pointer; padding: 4px; display: inline-flex; align-items: center;">
+        <span class="material-symbols-outlined" style="font-size: 18px;">close</span>
+      </button>
+    </div>
 
     <!-- 1. FÜL: ÉLŐ DOLGOZAT (MÁTRIX ÉS VEZÉRLÉS) -->
     <section id="tab-live" class="admin-tab-content">
@@ -749,131 +758,7 @@
       </div>
 
       <div class="settings-container">
-        <!-- 1. SZEKCIÓ: BIZTONSÁGI MENTÉS ÉS ADATKEZELÉS -->
-        <div class="card settings-card">
-          <div class="settings-card-header">
-            <div class="settings-card-icon">
-              <span class="material-symbols-outlined">shield</span>
-            </div>
-            <div>
-              <h3 class="settings-card-title">Biztonsági mentés és adatkezelés</h3>
-              <p class="settings-card-subtitle">Tantermi adatok megőrzése, offline exportálás és helyi géphelyreállítás.</p>
-            </div>
-          </div>
-
-          <div class="settings-backup-grid">
-            <!-- Mentés letöltése csempe -->
-            <div class="settings-action-tile">
-              <div class="settings-action-tile-top">
-                <div class="settings-action-tile-icon download-icon">
-                  <span class="material-symbols-outlined">download</span>
-                </div>
-                <div>
-                  <h4 class="settings-action-tile-title">Teljes biztonsági mentés letöltése</h4>
-                  <p class="settings-action-tile-desc">
-                    Minden tantárgy, osztálynévsor, kérdésbank, korábbi dolgozat és beállítás mentése egyetlen offline ZIP csomagba. Bármikor visszaállítható internetkapcsolat nélkül is.
-                  </p>
-                </div>
-              </div>
-              <div class="settings-action-tile-bottom">
-                <a href="/api/admin/backup" id="btn-download-backup" class="btn btn-primary" target="_blank">
-                  <span class="material-symbols-outlined">download</span>
-                  <span>Biztonsági mentés letöltése (.zip)</span>
-                </a>
-              </div>
-            </div>
-
-            <!-- Mentés visszaállítása csempe -->
-            <div class="settings-action-tile">
-              <div class="settings-action-tile-top">
-                <div class="settings-action-tile-icon restore-icon">
-                  <span class="material-symbols-outlined">restore</span>
-                </div>
-                <div>
-                  <h4 class="settings-action-tile-title">Biztonsági mentés visszaállítása</h4>
-                  <p class="settings-action-tile-desc">
-                    Helyreállítás tantermi gépcsere, újratelepítés vagy korábbi állapot visszatöltése esetén. A kiválasztott mentés felülírja a helyi adatbázist és a képeket.
-                  </p>
-                </div>
-              </div>
-              <div class="settings-action-tile-bottom">
-                <input type="file" id="input-restore-backup" accept=".zip,.okoskodobackup" style="display: none;">
-                <button type="button" id="btn-trigger-restore" class="btn btn-secondary">
-                  <span class="material-symbols-outlined">upload_file</span>
-                  <span>Mentésfájl kiválasztása (.zip)...</span>
-                </button>
-              </div>
-            </div>
-
-            <!-- Osztálynévsorok kezelése csempe -->
-            <div class="settings-action-tile">
-              <div class="settings-action-tile-top">
-                <div class="settings-action-tile-icon roster-icon">
-                  <span class="material-symbols-outlined">groups</span>
-                </div>
-                <div>
-                  <h4 class="settings-action-tile-title">Hivatalos osztálynévsorok</h4>
-                  <p class="settings-action-tile-desc">
-                    Iskolai osztályok és tanulók kezelése a hibátlan KRÉTA napló-illesztéshez, névsorok módosítása vagy új évfolyamok felvétele.
-                  </p>
-                </div>
-              </div>
-              <div class="settings-action-tile-bottom">
-                <button type="button" id="btn-open-roster-manager" class="btn btn-secondary">
-                  <span class="material-symbols-outlined">edit</span>
-                  <span>Osztálynévsorok megnyitása</span>
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <!-- 2. SZEKCIÓ: RENDSZERDIAGNOSZTIKA ÉS ESEMÉNYNAPLÓ (v1.2) -->
-        <div class="card settings-card">
-          <div class="settings-card-header">
-            <div class="settings-card-icon" style="background-color: var(--secondary-fixed, #e8def8); color: var(--on-secondary-fixed, #1d192b);">
-              <span class="material-symbols-outlined">troubleshoot</span>
-            </div>
-            <div>
-              <h3 class="settings-card-title">Rendszerdiagnosztika és tantermi eseménynapló</h3>
-              <p class="settings-card-subtitle">Helyi hálózati események, kapcsolatbontások és válaszbeküldési előzmények ellenőrzése.</p>
-            </div>
-          </div>
-
-          <div class="settings-backup-grid">
-            <div class="settings-action-tile">
-              <div class="settings-action-tile-top">
-                <div class="settings-action-tile-icon" style="background-color: var(--surface-variant, #e7e0ec); color: var(--primary);">
-                  <span class="material-symbols-outlined">summarize</span>
-                </div>
-                <div>
-                  <div style="display: flex; align-items: center; gap: 8px; margin-bottom: 6px;">
-                    <h4 class="settings-action-tile-title" style="margin: 0;">Diagnosztikai állapot</h4>
-                    <span id="diagnostics-status-badge" class="report-badge" style="background-color: #ecfdf5; color: #047857; font-weight: 400;">
-                      Ellenőrzés...
-                    </span>
-                  </div>
-                  <p id="diagnostics-status-desc" class="settings-action-tile-desc">
-                    Szerverfutás azonosító: <code id="diag-run-id">-</code> | Indult: <span id="diag-started-at">-</span> | Állapotkód: <code id="diag-status-code">-</code><br>
-                    Kiírt események: <strong id="diag-total-events">0</strong> db | Végleg elveszett: <strong id="diag-dropped-events">0</strong> db | Bizonytalan: <strong id="diag-uncertain-events">0</strong> db | Elutasított (503): <strong id="diag-rejected-events">0</strong> db | Tárhely: <span id="diag-disk-size">0 KB</span>
-                  </p>
-                </div>
-              </div>
-              <div class="settings-action-tile-bottom" style="display: flex; gap: 12px; align-items: center;">
-                <a href="/api/admin/diagnostics/export" id="btn-download-diagnostics" class="btn btn-secondary" target="_blank">
-                  <span class="material-symbols-outlined">download</span>
-                  <span>Eseménynapló letöltése (.jsonl)</span>
-                </a>
-                <button id="btn-refresh-diagnostics" type="button" class="btn btn-outlined">
-                  <span class="material-symbols-outlined">refresh</span>
-                  <span>Frissítés</span>
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <!-- 2. SZEKCIÓ: ÉRTÉKELÉSI HATÁROK (GRADE THRESHOLDS) -->
+        <!-- 1. SZEKCIÓ: ÉRTÉKELÉSI HATÁROK (GRADE THRESHOLDS) -->
         <div class="card settings-card">
           <div class="settings-card-header">
             <div class="settings-card-icon">
@@ -968,7 +853,7 @@
           </div>
         </div>
 
-        <!-- 3. SZEKCIÓ: TANTERMI ÉS FELÜGYELETI BEÁLLÍTÁSOK -->
+        <!-- 2. SZEKCIÓ: TANTERMI ÉS FELÜGYELETI BEÁLLÍTÁSOK -->
         <div class="card settings-card">
           <div class="settings-card-header">
             <div class="settings-card-icon">
@@ -1051,7 +936,7 @@
           </div>
         </div>
 
-        <!-- 4. SZEKCIÓ: VISSZAJELZÉS ÉS MŰVELETI SÁV -->
+        <!-- VISSZAJELZÉS ÉS MŰVELETI SÁV -->
         <div id="settings-toast" class="settings-toast" style="display: none;">
           <div class="settings-toast-content">
             <span class="material-symbols-outlined toast-icon">check_circle</span>
@@ -1071,6 +956,130 @@
             <span class="material-symbols-outlined">save</span>
             <span>Beállítások mentése</span>
           </button>
+        </div>
+
+        <!-- 3. SZEKCIÓ: BIZTONSÁGI MENTÉS ÉS ADATKEZELÉS -->
+        <div class="card settings-card">
+          <div class="settings-card-header">
+            <div class="settings-card-icon">
+              <span class="material-symbols-outlined">shield</span>
+            </div>
+            <div>
+              <h3 class="settings-card-title">Biztonsági mentés és adatkezelés</h3>
+              <p class="settings-card-subtitle">Tantermi adatok megőrzése, offline exportálás és helyi géphelyreállítás.</p>
+            </div>
+          </div>
+
+          <div class="settings-backup-grid">
+            <!-- Mentés letöltése csempe -->
+            <div class="settings-action-tile">
+              <div class="settings-action-tile-top">
+                <div class="settings-action-tile-icon download-icon">
+                  <span class="material-symbols-outlined">download</span>
+                </div>
+                <div>
+                  <h4 class="settings-action-tile-title">Teljes biztonsági mentés letöltése</h4>
+                  <p class="settings-action-tile-desc">
+                    Minden tantárgy, osztálynévsor, kérdésbank, korábbi dolgozat és beállítás mentése egyetlen offline ZIP csomagba. Bármikor visszaállítható internetkapcsolat nélkül is.
+                  </p>
+                </div>
+              </div>
+              <div class="settings-action-tile-bottom">
+                <a href="/api/admin/backup" id="btn-download-backup" class="btn btn-primary" target="_blank">
+                  <span class="material-symbols-outlined">download</span>
+                  <span>Biztonsági mentés letöltése (.zip)</span>
+                </a>
+              </div>
+            </div>
+
+            <!-- Mentés visszaállítása csempe -->
+            <div class="settings-action-tile">
+              <div class="settings-action-tile-top">
+                <div class="settings-action-tile-icon restore-icon">
+                  <span class="material-symbols-outlined">restore</span>
+                </div>
+                <div>
+                  <h4 class="settings-action-tile-title">Biztonsági mentés visszaállítása</h4>
+                  <p class="settings-action-tile-desc">
+                    Helyreállítás tantermi gépcsere, újratelepítés vagy korábbi állapot visszatöltése esetén. A kiválasztott mentés felülírja a helyi adatbázist és a képeket.
+                  </p>
+                </div>
+              </div>
+              <div class="settings-action-tile-bottom">
+                <input type="file" id="input-restore-backup" accept=".zip,.okoskodobackup" style="display: none;">
+                <button type="button" id="btn-trigger-restore" class="btn btn-secondary">
+                  <span class="material-symbols-outlined">upload_file</span>
+                  <span>Mentésfájl kiválasztása (.zip)...</span>
+                </button>
+              </div>
+            </div>
+
+            <!-- Osztálynévsorok kezelése csempe -->
+            <div class="settings-action-tile">
+              <div class="settings-action-tile-top">
+                <div class="settings-action-tile-icon roster-icon">
+                  <span class="material-symbols-outlined">groups</span>
+                </div>
+                <div>
+                  <h4 class="settings-action-tile-title">Hivatalos osztálynévsorok</h4>
+                  <p class="settings-action-tile-desc">
+                    Iskolai osztályok és tanulók kezelése a hibátlan KRÉTA napló-illesztéshez, névsorok módosítása vagy új évfolyamok felvétele.
+                  </p>
+                </div>
+              </div>
+              <div class="settings-action-tile-bottom">
+                <button type="button" id="btn-open-roster-manager" class="btn btn-secondary">
+                  <span class="material-symbols-outlined">edit</span>
+                  <span>Osztálynévsorok megnyitása</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 4. SZEKCIÓ: RENDSZERDIAGNOSZTIKA ÉS ESEMÉNYNAPLÓ (v1.2) -->
+        <div class="card settings-card">
+          <div class="settings-card-header">
+            <div class="settings-card-icon" style="background-color: var(--secondary-fixed, #e8def8); color: var(--on-secondary-fixed, #1d192b);">
+              <span class="material-symbols-outlined">troubleshoot</span>
+            </div>
+            <div>
+              <h3 class="settings-card-title">Rendszerdiagnosztika és tantermi eseménynapló</h3>
+              <p class="settings-card-subtitle">Helyi hálózati események, kapcsolatbontások és válaszbeküldési előzmények ellenőrzése.</p>
+            </div>
+          </div>
+
+          <div class="settings-backup-grid">
+            <div class="settings-action-tile">
+              <div class="settings-action-tile-top">
+                <div class="settings-action-tile-icon" style="background-color: var(--surface-variant, #e7e0ec); color: var(--primary);">
+                  <span class="material-symbols-outlined">summarize</span>
+                </div>
+                <div>
+                  <div style="display: flex; align-items: center; gap: 8px; margin-bottom: 6px;">
+                    <h4 class="settings-action-tile-title" style="margin: 0;">Diagnosztikai állapot</h4>
+                    <span id="diagnostics-status-badge" class="report-badge" style="background-color: #ecfdf5; color: #047857; font-weight: 400;">
+                      Ellenőrzés...
+                    </span>
+                  </div>
+                  <p id="diagnostics-status-desc" class="settings-action-tile-desc">
+                    Szerverfutás azonosító: <code id="diag-run-id">-</code> | Indult: <span id="diag-started-at">-</span> | Állapotkód: <code id="diag-status-code">-</code><br>
+                    Kiírt események: <strong id="diag-total-events">0</strong> db | Végleg elveszett: <strong id="diag-dropped-events">0</strong> db | Bizonytalan: <strong id="diag-uncertain-events">0</strong> db | Elutasított (503): <strong id="diag-rejected-events">0</strong> db | Tárhely: <span id="diag-disk-size">0 KB</span>
+                  </p>
+                </div>
+              </div>
+              <div class="settings-action-tile-bottom" style="display: flex; gap: 12px; align-items: center;">
+                <a href="/api/admin/diagnostics/export" id="btn-download-diagnostics" class="btn btn-secondary" target="_blank">
+                  <span class="material-symbols-outlined">download</span>
+                  <span>Eseménynapló letöltése (.jsonl)</span>
+                </a>
+                <button id="btn-refresh-diagnostics" type="button" class="btn btn-outlined">
+                  <span class="material-symbols-outlined">refresh</span>
+                  <span>Frissítés</span>
+                </button>
+              </div>
+            </div>
+          </div>
         </div>
       </div>
     </section>
@@ -1951,8 +1960,8 @@
 
   <!-- Szkriptek -->
   <script src="/socket.io/socket.io.js"></script>
-  <script src="/js/utils.js?v=1.37.15"></script>
-  <script src="/js/admin.js?v=1.37.15"></script>
+  <script src="/js/utils.js?v=1.37.24"></script>
+  <script src="/js/admin.js?v=1.37.24"></script>
 </body>
 </html>
 

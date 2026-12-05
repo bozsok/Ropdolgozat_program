@@ -130,12 +130,7 @@ function getAllSessions() {
   });
 
   return sessions.map(s => {
-    let thresholds = { 2: 30, 3: 55, 4: 75, 5: 90 };
-    try {
-      if (s.grade_thresholds_json) thresholds = JSON.parse(s.grade_thresholds_json);
-    } catch {
-      thresholds = { 2: 30, 3: 55, 4: 75, 5: 90 };
-    }
+    const thresholds = grader.parseGradeThresholds(s.grade_thresholds_json);
 
     const maxPoints = (s.max_points !== null && s.max_points !== undefined && Number(s.max_points) > 0)
       ? Number(s.max_points)
@@ -283,7 +278,7 @@ function startSession({
 
   const activeSettings = settingsRepo.getSettings ? settingsRepo.getSettings() : null;
   const activeThresholds = grade_thresholds || (activeSettings ? activeSettings.grade_thresholds : null);
-  const thresholdsJson = activeThresholds ? JSON.stringify(activeThresholds) : '{"2":30,"3":55,"4":75,"5":90}';
+  const thresholdsJson = JSON.stringify(activeThresholds || grader.getDefaultGradeThresholds());
 
   let effectiveTimeLimit = Number(time_limit_min) || 0;
   let effectiveShuffleQuestions = shuffle_questions;
@@ -1150,7 +1145,7 @@ function getLiveMatrixData(sessionId) {
   const session = getSessionById(sessionId);
   if (!session) return null;
 
-  const thresholds = JSON.parse(session.grade_thresholds_json || '{"2":30,"3":55,"4":75,"5":90}');
+  const thresholds = grader.parseGradeThresholds(session.grade_thresholds_json);
 
   // Teszt kérdései: elsősorban a rögzített pillanatképből (Snapshotból), fallbackként a questions táblából
   let questions = [];

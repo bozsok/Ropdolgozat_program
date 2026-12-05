@@ -237,10 +237,26 @@
   /**
    * Hitelesítés ellenőrzése
    */
+  function updateDefaultPinWarning(isDefaultPin) {
+    const banner = document.getElementById('default-pin-warning');
+    if (!banner) return;
+    banner.style.display = isDefaultPin ? 'flex' : 'none';
+    const dismissBtn = document.getElementById('btn-dismiss-pin-warning');
+    if (dismissBtn && !dismissBtn.dataset.bound) {
+      dismissBtn.dataset.bound = '1';
+      dismissBtn.addEventListener('click', () => {
+        banner.style.display = 'none';
+      });
+    }
+  }
+
   async function checkAuth() {
     try {
       const res = await fetch('/api/auth/check');
       const data = await res.json();
+      if (data.isAuthenticated) {
+        updateDefaultPinWarning(Boolean(data.isDefaultPin));
+      }
       return !!data.isAuthenticated;
     } catch {
       return false;
@@ -260,6 +276,7 @@
       });
       const data = await res.json();
       if (res.ok && data.success) {
+        updateDefaultPinWarning(Boolean(data.isDefaultPin));
         closeLoginModal();
         setupSocket();
         await loadInitialData();

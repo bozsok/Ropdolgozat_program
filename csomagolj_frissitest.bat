@@ -32,7 +32,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -Command ^
   "    if (Test-Path -LiteralPath $srcDir) { Copy-Item -LiteralPath $srcDir -Destination (Join-Path $stage $dir) -Recurse -Force } " ^
   "  }; " ^
   "  $telepitesName = 'telep' + [char]0x00ED + 't' + [char]0x00E9 + 's.md'; " ^
-  "  $files = @('server.js', 'package.json', 'package-lock.json', 'DATABASE_SCHEMA.sql', 'README.md', 'CHANGELOG.md', 'project-context.md', 'frissitsd_a_szervert.bat', $telepitesName); " ^
+  "  $files = @('server.js', 'package.json', 'package-lock.json', 'DATABASE_SCHEMA.sql', 'README.md', 'CHANGELOG.md', 'project-context.md', 'frissitsd_a_szervert.bat', 'ellenorizd_a_szervert.bat', $telepitesName); " ^
   "  foreach ($f in $files) { " ^
   "    $srcFile = Join-Path $root $f; " ^
   "    if (Test-Path -LiteralPath $srcFile) { Copy-Item -LiteralPath $srcFile -Destination (Join-Path $stage $f) -Force } " ^

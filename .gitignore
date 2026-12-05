@@ -22,6 +22,7 @@ data/uploads/*
 
 # Biztonsági mentések és exportált archívumok (Backups & Exports)
 backups/
+data/auto_backups/
 *.zip
 *.tar.gz
 

@@ -509,8 +509,63 @@ function restoreSystemBackup(zipFilePath) {
   }
 }
 
+/**
+ * Automatikus napi rendszermentés (.zip) atomi fájlírással és rotációval.
+ * Aktív dolgozat alatt kihagyja a mentést, hogy ne terhelje az élő órát.
+ */
+async function createScheduledBackupFile(targetDir, { keepCount = 14 } = {}) {
+  const activeRow = db.prepare("SELECT COUNT(*) AS cnt FROM sessions WHERE status = 'ACTIVE'").get();
+  if (activeRow && activeRow.cnt > 0) {
+    return { skipped: true, reason: 'active_session' };
+  }
+
+  const resolvedDir = targetDir || path.join(path.dirname(config.dbPath), 'auto_backups');
+  fs.mkdirSync(resolvedDir, { recursive: true });
+
+  const now = new Date();
+  const dateTag = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+  const finalName = `okoskodo_auto_backup_${dateTag}.zip`;
+  const finalPath = path.join(resolvedDir, finalName);
+
+  if (fs.existsSync(finalPath)) {
+    return { skipped: true, reason: 'already_exists_today', path: finalPath };
+  }
+
+  const tempPath = `${finalPath}.tmp_${Date.now()}`;
+  try {
+    const archive = await createSystemBackupStream();
+    await new Promise((resolve, reject) => {
+      const ws = fs.createWriteStream(tempPath);
+      ws.on('close', resolve);
+      ws.on('error', reject);
+      archive.on('error', reject);
+      archive.pipe(ws);
+      archive.finalize();
+    });
+    fs.renameSync(tempPath, finalPath);
+  } catch (err) {
+    try { if (fs.existsSync(tempPath)) fs.unlinkSync(tempPath); } catch {}
+    throw err;
+  }
+
+  // Rotáció: csak a legutóbbi keepCount darab napi mentés megőrzése
+  const maxKeep = Math.max(1, Number(keepCount) || 14);
+  try {
+    const files = fs.readdirSync(resolvedDir)
+      .filter(f => /^okoskodo_auto_backup_\d{4}-\d{2}-\d{2}\.zip$/.test(f))
+      .sort();
+    while (files.length > maxKeep) {
+      const oldest = files.shift();
+      try { fs.unlinkSync(path.join(resolvedDir, oldest)); } catch {}
+    }
+  } catch {}
+
+  return { skipped: false, path: finalPath };
+}
+
 module.exports = {
   createSystemBackupStream,
-  restoreSystemBackup
+  restoreSystemBackup,
+  createScheduledBackupFile
 };
 

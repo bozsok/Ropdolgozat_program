@@ -11,17 +11,28 @@ Minden lényeges módosítás, hibajavítás és funkcióbővítés ebben a fáj
 A független kódaudit nyomán elvégzett biztonsági, adatintegritási, visszaállítási, tesztelési és offline frissítési javítások, visszafelé kompatibilis SQLite-sémafrissítéssel (`13700`).
 
 #### Biztonság (Security)
-* **Automatikus, tartós aláírókulcs (`data/.cookie_secret`), időzítésbiztos PIN-ellenőrzés és szerveroldali munkamenet-visszavonás ([`src/middleware/auth.js`](./src/middleware/auth.js), [`src/routes/api.js`](./src/routes/api.js), [`server.js`](./server.js), [`.gitignore`](./.gitignore)):**
+* **Automatikus, tartós aláírókulcs (`data/.cookie_secret`), időzítésbiztos PIN-ellenőrzés, szigorú PIN-mód és szerveroldali munkamenet-visszavonás ([`src/middleware/auth.js`](./src/middleware/auth.js), [`src/routes/api.js`](./src/routes/api.js), [`server.js`](./server.js), [`public/admin.html`](./public/admin.html), [`public/js/admin.js`](./public/js/admin.js), [`start_server.bat`](./start_server.bat), [`.gitignore`](./.gitignore)):**
   - Ha nincs egyedi `COOKIE_SECRET` beállítva (vagy a régi gyári kulcs szerepel a szerver helyi `config.js` fájljában), az alkalmazás automatikusan létrehoz és megőriz egy 256 bites, kriptográfiailag véletlen kulcsot a gitből kizárt `data/.cookie_secret` fájlban. Sikertelen kulcsfájl-írás vagy -olvasás esetén nem vált csendben memóriabeli kulcsra, hanem egyértelmű hibával megáll.
-  - A tanári PIN összehasonlítása állandó idejű (`crypto.timingSafeEqual`), és a szerver induláskor konzolon figyelmeztet, ha még a gyári `admin123` jelszó aktív.
+  - A tanári PIN összehasonlítása állandó idejű (`crypto.timingSafeEqual`), gyári `admin123` PIN esetén a szerver konzolon és a tanári vezérlőpult tetején lévő bezárható sávban is figyelmeztet, `REQUIRE_CUSTOM_PIN=true` beállítással pedig gyári vagy üres PIN-nel el sem indul.
   - A tanári munkamenetek kijelentkezéskor (`POST /api/auth/logout`) és lejáratkor szerveroldalon is azonnal visszavonódnak; a `GET /api/auth/check` hitelesítetlenül nem ad ki PIN-állapotot.
 
 * **Már nyitott tanári és kivetítői socketek azonnali kiléptetése kijelentkezéskor és lejáratkor, valamint szigorú socketbemenet-ellenőrzés ([`src/sockets/liveHandler.js`](./src/sockets/liveHandler.js), [`src/middleware/auth.js`](./src/middleware/auth.js)):**
   - A védett `session_*_teacher` és `session_*_projector` szobák tagsága a tanári munkamenet-azonosítóhoz (`sid`) kötődik: kijelentkezéskor vagy lejáratkor a nyitott kapcsolatok azonnal kilépnek a védett szobákból, és `auth:revoked` értesítést kapnak.
   - Minden socket-eseménykezelő előzetesen ellenőrzi a bejövő adatok típusát és mezőit, a sütidekódolás pedig védett `try/catch`-ben fut, így hibás kliensüzenet nem állíthatja le a szervert.
 
-* **Kivetítő (`/projector`) tanári jogosultsághoz kötése ([`server.js`](./server.js), [`src/routes/views.js`](./src/routes/views.js), [`src/routes/api.js`](./src/routes/api.js), [`src/sockets/liveHandler.js`](./src/sockets/liveHandler.js)):**
-  - A `/projector`, a `/projector.html`, a `GET /api/sessions/:id/projector-matrix` végpont és a `projector` socket-szoba csak érvényes tanári bejelentkezéssel érhető el (bejelentkezés nélkül a böngésző a `/admin` oldalra irányít át).
+* **Védett HTML-sablonok kiemelése a statikus gyökérből, globális biztonsági fejlécek és Socket.IO CORS szigorítása ([`server.js`](./server.js), [`src/routes/views.js`](./src/routes/views.js), [`src/routes/api.js`](./src/routes/api.js), [`src/sockets/liveHandler.js`](./src/sockets/liveHandler.js), [`src/scripts/update_server.ps1`](./src/scripts/update_server.ps1)):**
+  - A `projector.html` és a `print-report.html` a `public/` alól a nem publikus `src/views/` könyvtárba került; a `/projector`, `/print`, `GET /api/sessions/:id/projector-matrix` és a `projector` socket-szoba csak érvényes tanári bejelentkezéssel érhető el. A szerverfrissítő visszagörgethető módon eltávolítja a meglévő szerverekről a kivezetett régi `public/` fájlokat is.
+  - Minden Express-válasz (beleértve a leállási `503`-at is) megkapja az `X-Content-Type-Options: nosniff`, `X-Frame-Options: SAMEORIGIN` és `Referrer-Policy: no-referrer` fejléceket; a Socket.IO `cors: { origin: '*' }` beállítása eltávolításra került.
+
+* **Függőségek biztonsági frissítése ([`package.json`](./package.json), [`package-lock.json`](./package-lock.json)):**
+  - A `multer` frissült `2.5.0`-ra, továbbá az `npm audit fix` frissítette a `cross-spawn`, `engine.io` (`6.6.13`) és `ws` (`8.23.1`) csomagokat (0 kritikus, 0 magas sérülékenység az `npm audit --omit=dev` jelentésben).
+
+#### Hozzáadva (Added)
+* **Automatikus napi rendszermentés 14 napos rotációval ([`src/services/backup.js`](./src/services/backup.js), [`server.js`](./server.js), [`start_server.bat`](./start_server.bat), [`.gitignore`](./.gitignore)):**
+  - A `start_server.bat`-ból indítva (`AUTO_BACKUP_ENABLED=true`) a szerver naponta egyszer, kizárólag nyugalmi időszakban (aktív dolgozat nélkül) atomi fájlírással elmenti a teljes DB + képek csomagot a `data/auto_backups/` mappába (`AUTO_BACKUP_DIR` és `AUTO_BACKUP_KEEP_DAYS` környezeti változóval testreszabható).
+
+* **1-kattintásos iskolai szerver-ellenőrző szkript ([`ellenorizd_a_szervert.bat`](./ellenorizd_a_szervert.bat), [`src/scripts/check_server.ps1`](./src/scripts/check_server.ps1), [`csomagolj_frissitest.bat`](./csomagolj_frissitest.bat), [`telepítés.md`](./telepítés.md)):**
+  - Kiírja a Node- és `.NET Framework`-verziót (`4.7.2+` támogatás), a `start_server.bat`-ban beállított PIN/mentés/szigorú mód állapotát (titkok kiírása nélkül), a `data/.cookie_secret` és a `better-sqlite3` állapotát, valamint a ténylegesen betöltött közvetlen és tranzitív csomagverziókat (`engine.io`, `ws`, `multer` stb.). A `telepítés.md` kibővült a függőség- és biztonsági frissítések helyi átállítási lépéseivel.
 
 #### Javítva (Fixed)
 * **Rendszermentés visszaállításának (`restore`) védelme és egységes, streamelt ZIP-ellenőrzése ([`src/services/backup.js`](./src/services/backup.js), [`src/routes/api.js`](./src/routes/api.js)):**
@@ -34,15 +45,24 @@ A független kódaudit nyomán elvégzett biztonsági, adatintegritási, vissza�
   - A `participants` tábla `UNIQUE(session_id, student_name)` megkötése automatikus migrációval `UNIQUE(session_id, student_id) WHERE student_id IS NOT NULL` részleges indexre váltott, a `joinSession` pedig névsoros tanulóknál `student_id` alapján keres. Különböző osztályú névrokonok (pl. `7.a` és `7.b`) ütközés nélkül írhatnak közös dolgozatot, és utólagos névsortörlésnél (`ON DELETE SET NULL`) sem keletkezik egyediségi hiba.
 
 #### Módosítva (Changed)
+* **Beállítások fül kártyáinak UX-átrendezése és szkript cache-verziózás ([`public/admin.html`](./public/admin.html)):**
+  - A gyakrabban használt pedagógiai kártyák (1. *Értékelési határok*, 2. *Tantermi és felügyeleti beállítások* + közvetlenül alatta a mentési gombsor) előre kerültek, a ritkábban használt üzemeltetési kártyák (3. *Biztonsági mentés és adatkezelés*, 4. *Rendszerdiagnosztika*) pedig a lap aljára; az `admin.js` és `utils.js` verziójele `?v=1.37.24`-re frissült.
+
 * **Offline szerverfrissítő függőség-változás figyelmeztetése ([`src/scripts/update_server.ps1`](./src/scripts/update_server.ps1)):**
   - A frissítő összeveti a korábbi és az új `package-lock.json` SHA-256 lenyomatát, és egyértelmű figyelmeztetést ír ki, ha a `node_modules` mappa átmásolása is szükséges.
 
 * **Teljes körű, 14 fájlos integrációs és regressziós tesztcsomag ([`scratch/run_all_tests.js`](./scratch/run_all_tests.js), [`scratch/test_audit_fixes.js`](./scratch/test_audit_fixes.js), [`scratch/test_report09_fixes.js`](./scratch/test_report09_fixes.js), [`scratch/test_report11_fixes.js`](./scratch/test_report11_fixes.js), [`scratch/test_report14_fixes.js`](./scratch/test_report14_fixes.js), [`scratch/test_diagnostics.js`](./scratch/test_diagnostics.js)):**
-  - Mind az 5 korábban különálló tesztfájl és az új, a jelen kiadás minden javítását tételesen ellenőrző `scratch/test_audit_fixes.js` bekerült az `npm test` futtatóba.
+  - Mind az 5 korábban különálló tesztfájl és az új `scratch/test_audit_fixes.js` (socketvédelem, kivetítő- és sablonvédelem, globális fejlécek, tartós kulcs + íráshiba, hamisított fejlécű ZIP írás közbeni `413` + csonkolt ZIP `400`, `multer 2.x` képfeltöltés, napi mentés, `REQUIRE_CUSTOM_PIN`) bekerült az `npm test` futtatóba.
+
+* **Karbantartási és kódtisztítási finomítások ([`src/services/grader.js`](./src/services/grader.js), [`src/db/settingsRepo.js`](./src/db/settingsRepo.js), [`src/db/sessionRepo.js`](./src/db/sessionRepo.js), [`src/db/quizRepo.js`](./src/db/quizRepo.js), [`server.js`](./server.js), [`public/css/style.css`](./public/css/style.css), [`project-context.md`](./project-context.md), [`TECH_STACK.md`](./TECH_STACK.md), [`AI_RULES.md`](./AI_RULES.md)):**
+  - A szerveroldali KRÉTA-ponthatár alapértékek egyetlen forrásba (`config.defaultGradeThresholds` + `grader.parseGradeThresholds()`) kerültek, a történeti jegyek teljes megőrzésével.
+  - A globális hibakezelő váratlan `500`-as hibáknál kérésazonosítóval naplóz a szerveren, és belső hibaüzenet kiszivárgása nélkül válaszol; a `MulterError` és tiltott fájltípus pontos `400`/`413` kódot kap.
+  - A `style.css` WOFF2-részhalmazokat elnyomó `nunito-sans.ttf` `@font-face` deklarációja törölve lett (`style.css?v=1.37.24` minden nézetben).
+  - A projekt dokumentumai és az indítószkript (`start_server.bat`) összehangolásra kerültek (Node.js `>= 22.11.0`, helyi offline `Material Symbols Outlined` betűkészlet, 10 adatbázistábla a `quiz_folders`-szel együtt).
 
 #### Eltávolítva (Removed)
-* **Használaton kívüli gyökér favicon eltávolítása (`public/favicon.ico`):**
-  - A nem használt, elavult tartalmú `public/favicon.ico` törölve lett; minden felület továbbra is a `public/img/favicon.png` ikont használja.
+* **Használaton kívüli fájlok és holt kód eltávolítása (`public/favicon.ico`, `scratch/fix_start_bat.js`, `quizRepo.isQuizLocked`, `settingsRepo` duplikált `CREATE TABLE`):**
+  - A nem használt, elavult tartalmú `public/favicon.ico`, az egyszeri `scratch/fix_start_bat.js` szkript, a nem hívott `quizRepo.isQuizLocked` export és a duplikált `system_settings` tábladefiníció eltávolításra került.
 
 ---
 

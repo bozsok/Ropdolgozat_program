@@ -25,8 +25,8 @@ const config = {
   cookieSecret: process.env.COOKIE_SECRET || 'ropdolgozat-titkos-kulcs-2026',
   cookieName: 'ropdolgozat_admin_auth',
 
-  // Diagnosztikai alrendszer beállításai (Report Beépítési terv 01 & Pontosítási terv 01)
-  diagnosticsEnabled: process.env.DIAGNOSTICS_ENABLED === 'true' || false,
+  // Diagnosztikai alrendszer beállításai
+  diagnosticsEnabled: process.env.DIAGNOSTICS_ENABLED === 'true',
   diagnosticsDir: process.env.DIAGNOSTICS_DIR || path.join(__dirname, 'data', 'diagnostics'),
   diagnosticsMaxQueueSize: parseInt(process.env.DIAGNOSTICS_MAX_QUEUE_SIZE || '2048', 10),
   diagnosticsMaxQueueBytes: parseInt(process.env.DIAGNOSTICS_MAX_QUEUE_BYTES || '2097152', 10), // 2 MiB

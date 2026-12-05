@@ -68,7 +68,9 @@ const upload = multer({
     if (ALLOWED_IMAGE_EXTENSIONS.has(ext) && ALLOWED_IMAGE_MIMETYPES.has(mime)) {
       return cb(null, true);
     }
-    cb(new Error('Csak érvényes képfájlok (JPG, PNG, GIF, WEBP, SVG) tölthetők fel!'));
+    const filterErr = new Error('Csak érvényes képfájlok (JPG, PNG, GIF, WEBP, SVG) tölthetők fel!');
+    filterErr.status = 400;
+    cb(filterErr);
   }
 });
 
@@ -99,7 +101,7 @@ router.post('/auth/login', (req, res) => {
   const success = loginAdmin(res, pin);
   if (success) {
     recordSuccessfulLogin(clientIp);
-    return res.json({ success: true, message: 'Sikeres bejelentkezés!' });
+    return res.json({ success: true, message: 'Sikeres bejelentkezés!', isDefaultPin: isDefaultAdminPin() });
   }
 
   const attempt = recordFailedLogin(clientIp);
@@ -1501,7 +1503,7 @@ router.get('/student/session-data', (req, res) => {
       ? Number(participant.max_points)
       : (quiz.total_points || 0);
     const percentage = totalMax > 0 ? Math.round((totalPoints / totalMax) * 100) : 0;
-    const thresholds = JSON.parse(participant.grade_thresholds_json || '{"2":30,"3":55,"4":75,"5":90}');
+    const thresholds = grader.parseGradeThresholds(participant.grade_thresholds_json);
     const grade = grader.calculateGrade(percentage, thresholds);
     const gradeText = grader.getGradeText(grade);
 
@@ -1791,7 +1793,7 @@ router.post('/student/submit-answer', (req, res) => {
           } catch {}
         }
         const percentage = totalMax > 0 ? Math.round((totalPoints / totalMax) * 100) : 0;
-        const thresholds = JSON.parse((session && session.grade_thresholds_json) || participant.grade_thresholds_json || '{"2":30,"3":55,"4":75,"5":90}');
+        const thresholds = grader.parseGradeThresholds((session && session.grade_thresholds_json) || participant.grade_thresholds_json);
         const grade = grader.calculateGrade(percentage, thresholds);
         const gradeText = grader.getGradeText(grade);
         liveResults = {

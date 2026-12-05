@@ -69,23 +69,24 @@
 
 ## 2. Technológiai Stack és Adatbázis Szerkezet
 
-* **Futási környezet:** Node.js (v20+ LTS) + `express` + `better-sqlite3` + `socket.io` + `cookie-parser` + `multer` + `exceljs` + `archiver`.
-* **Frontend:** 100% Offline Vanilla HTML5 + modern CSS3 (`public/css/style.css`, Flexbox, CSS Grid) + Vanilla JavaScript (ES6+), Zero-Build. Nincs külső CDN, beágyazott inline SVG ikonok.
+* **Futási környezet:** Node.js (v22.x LTS, `>= 22.11.0`; egyetlen igazságforrás: `package.json` `engines`) + `express` + `better-sqlite3` + `socket.io` + `cookie-parser` + `multer` + `exceljs` + `archiver`.
+* **Frontend:** 100% Offline Vanilla HTML5 + modern CSS3 (`public/css/style.css`, Flexbox, CSS Grid) + Vanilla JavaScript (ES6+), Zero-Build. Nincs külső CDN; helyben tárolt offline betűkészletek (`Nunito Sans`, `Material Symbols Outlined`) és beágyazott inline SVG ikonok.
 * **Kódkiemelés és XSS-védelem:** Kódrészleteknél (backtick: `` `kód` ``) kötelező az `escapeHtml` szűrés a `<code>` formázás előtt.
-* **Adatbázis Táblák (SQLite WAL módban):**
+* **Adatbázis Táblák (10 tábla, SQLite WAL módban):**
   1. `subjects` (Tantárgyak: Digitális kultúra, Technika, Fejlesztő foglalkozás)
   2. `students` (Előre rögzített hivatalos osztálynévsorok: osztálynév + diák teljes neve)
-  3. `quizzes` (Feladatsorok fejléce, évfolyam megjelöléssel és tantárgy kapcsolattal)
-  4. `questions` (Kérdések: ABCD, TF, SHORT opciókkal, pontszámmal, képpel, magyarázattal)
-  5. `sessions` (Aktív és lezárt órai alkalmak / szobák, évfolyammal, tantárggyal, ponthatárokkal)
-  6. `participants` (Csatlakozott tanulók, gépazonosító `1-42`, csapatszín, fókuszvesztés-számláló)
-  7. `answers` (Egyedi végleges diákválaszok, `eval_status`, `points_earned`, manuális felülbírálás)
-  8. `answer_drafts` (Open Navigation mód verziózott piszkozatválaszai beadás előtt)
-  9. `system_settings` (Rendszerbeállítások, egyéni értékelési határok és tantermi felügyeleti opciók)
+  3. `quiz_folders` (Feladatsorok hierarchikus mappái, rendezési sorrenddel)
+  4. `quizzes` (Feladatsorok fejléce, évfolyam megjelöléssel, mappa- és tantárgykapcsolattal)
+  5. `questions` (Kérdések: ABCD, TF, SHORT opciókkal, pontszámmal, képpel, magyarázattal)
+  6. `sessions` (Aktív és lezárt órai alkalmak / szobák, évfolyammal, tantárggyal, ponthatárokkal, pillanatképpel)
+  7. `participants` (Csatlakozott tanulók, gépazonosító `1-42`, csapatszín, fókuszvesztés-számláló)
+  8. `answers` (Egyedi végleges diákválaszok, `eval_status`, `points_earned`, manuális felülbírálás)
+  9. `answer_drafts` (Open Navigation mód verziózott piszkozatválaszai beadás előtt)
+  10. `system_settings` (Rendszerbeállítások, egyéni értékelési határok és tantermi felügyeleti opciók)
 
 ---
 
-## 3. Fejlesztési Ütemterv (AI_RULES.md szerint)
+## 3. Kezdeti Fejlesztési Mérföldkövek *(Történeti alapváz – megvalósítva)*
 
 1. **1. Lépés:** `package.json`, `config.js`, `src/db/init.js` létrehozása a végleges séma és beépített minta Digitális kultúra teszt + osztálynévsor alapján.
 2. **2. Lépés:** Alap webszerver (`server.js`), jelszavas hitelesítés (`src/middleware/auth.js`), pontozó logika (`src/services/grader.js`), valamint az adattárak (`rosterRepo.js`, `quizRepo.js`, `sessionRepo.js`).
