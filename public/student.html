@@ -5,7 +5,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Okoskodó – Röpdolgozat program</title>
-  <link rel="icon" type="image/png" href="/img/favicon.png">
+  <link rel="icon" type="image/png" href="/img/favicon.png?v=1.37.28">
   <link rel="preload" href="/fonts/nunito-sans-latin.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="/fonts/nunito-sans-latin-ext.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/css/style.css?v=1.37.24">
@@ -30,7 +30,7 @@
       <p class="calm-modal-desc">
         A dolgozatok indításához, ellenőrzéséhez és az eredmények megtekintéséhez add meg a tanári jelszót!
       </p>
-      <form id="form-teacher-login" onsubmit="return false;">
+      <form id="form-teacher-login">
         <div class="form-group" style="margin-bottom: 12px;">
           <label class="form-label" for="input-pin"
             style="font-size: 1.05rem; font-weight: 400; color: var(--text-main); margin-bottom: 8px; display: block;">Tanári
@@ -183,7 +183,7 @@
           </div>
         </div>
 
-        <form id="quiz-entry-form" onsubmit="return false;">
+        <form id="quiz-entry-form">
           <!-- 1. FÁZIS: Tantárgy és Osztály kiválasztása -->
           <div id="login-step-1">
             <!-- 1.1 Tantárgy kiválasztása -->
@@ -698,8 +698,8 @@
 
   <!-- Szkriptek -->
   <script src="/socket.io/socket.io.js"></script>
-  <script src="/js/utils.js?v=1.37.15"></script>
-  <script src="/js/student.js?v=1.37.15"></script>
+  <script src="/js/utils.js?v=1.37.28"></script>
+  <script src="/js/student.js?v=1.37.28"></script>
 </body>
 
 </html>

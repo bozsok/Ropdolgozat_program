@@ -18,6 +18,16 @@ body.print-report-body {
   gap: 10px;
 }
 
+.print-status-msg {
+  text-align: center;
+  color: #64748b;
+  padding: 40px;
+}
+
+.print-status-error {
+  color: #b91c1c;
+}
+
 .print-page {
   max-width: 760px;
   margin: 0 auto 24px auto;

@@ -13,6 +13,7 @@ const quizRepo = require('../src/db/quizRepo');
 const rosterRepo = require('../src/db/rosterRepo');
 const sessionRepo = require('../src/db/sessionRepo');
 const backup = require('../src/services/backup');
+const quizTransfer = require('../src/services/quizTransfer');
 const initLiveHandler = require('../src/sockets/liveHandler');
 const { startServer, gracefulShutdown } = require('../server');
 
@@ -509,6 +510,370 @@ async function runTests() {
     }
     assert.strictEqual(strictRejected, true, 'REQUIRE_CUSTOM_PIN=true esetén gyári PIN-nel nem indulhat el a szerver!');
     console.log('✓ Multer 2.x képfeltöltés, napi automatikus mentés és REQUIRE_CUSTOM_PIN mód igazolt.');
+
+    // 7. TESZT (5/4.1): Helyi API 500-as hibakezelő nem szivárogtatja ki a belső hibaüzenetet, requestId egyezik
+    console.log('\n--- 7. TESZT: Egységes 5xx API hibakezelés (belső üzenet maszkolása + requestId) ---');
+    const origGetClasses = rosterRepo.getClasses;
+    let err500Res;
+    try {
+      rosterRepo.getClasses = () => {
+        throw new Error('BELSO_TITKOS_SQLITE_DIAGNOSZTIKA_12345');
+      };
+      err500Res = await httpReq(port, '/api/classes');
+    } finally {
+      rosterRepo.getClasses = origGetClasses;
+    }
+    assert.strictEqual(err500Res.status, 500, '/api/classes váratlan hibánál 500-at adjon!');
+    assert.ok(err500Res.json && typeof err500Res.json.error === 'string', 'Az error mező legyen meg!');
+    assert.strictEqual(err500Res.json.error.includes('BELSO_TITKOS_SQLITE_DIAGNOSZTIKA_12345'), false, 'Belső hibaüzenet nem szivároghat ki a kliensnek!');
+    assert.ok(err500Res.json.requestId, 'A 500-as válasz tartalmazza a requestId mezőt!');
+    assert.strictEqual(err500Res.json.requestId, err500Res.headers['x-request-id'], 'A requestId egyezzen az X-Request-Id fejléccel!');
+
+    // 4xx üzleti hiba továbbra is megőrzi a megszokott magyar üzenetét
+    const err400Login = await httpReq(port, '/api/auth/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: {}
+    });
+    assert.strictEqual(err400Login.status, 400);
+    assert.ok(err400Login.json && err400Login.json.message && err400Login.json.message.includes('PIN'), 'A 4xx üzleti hibaüzenet változatlanul érkezzen meg!');
+
+    // ZIP-export 5xx hibaág ellenőrzése (sendCheckedExportZip req átadás + requestId)
+    const origExportZip = quizTransfer.createQuizExportZipFile;
+    let exportErrRes;
+    try {
+      quizTransfer.createQuizExportZipFile = async () => {
+        const e = new Error('BELSO_ZIP_EXPORT_TITOK_999');
+        e.code = 'ENOSPC';
+        throw e;
+      };
+      exportErrRes = await httpReq(port, '/api/admin/quizzes/1/export', { headers: { Cookie: adminCookie3 } });
+    } finally {
+      quizTransfer.createQuizExportZipFile = origExportZip;
+    }
+    assert.strictEqual(exportErrRes.status, 500, 'ZIP-export belső hibánál 500-as JSON választ adjon!');
+    assert.ok(exportErrRes.json && typeof exportErrRes.json.error === 'string');
+    assert.strictEqual(exportErrRes.json.error.includes('BELSO_ZIP_EXPORT_TITOK_999'), false, 'ZIP-export belső hiba nem szivároghat ki!');
+    assert.strictEqual(exportErrRes.json.requestId, exportErrRes.headers['x-request-id'], 'ZIP-export 500-nál a requestId egyezzen az X-Request-Id fejléccel!');
+
+    // Mappasorrend végponton TypeError -> maszkolt 500 (nem 400!)
+    const origReorderFolders = quizRepo.reorderFolders;
+    let typeErrRes;
+    try {
+      quizRepo.reorderFolders = () => {
+        throw new TypeError('BELSO_TYPEERROR_NULL_DEREF_777');
+      };
+      typeErrRes = await httpReq(port, '/api/admin/quiz-folders/reorder', {
+        method: 'PUT',
+        headers: { Cookie: adminCookie3, 'Content-Type': 'application/json' },
+        body: { folderIds: [1], expectedOrderIds: [1] }
+      });
+    } finally {
+      quizRepo.reorderFolders = origReorderFolders;
+    }
+    assert.strictEqual(typeErrRes.status, 500, 'Váratlan TypeError esetén 500-at (nem 400-at) kell adni!');
+    assert.ok(typeErrRes.json && typeof typeErrRes.json.error === 'string');
+    assert.strictEqual(typeErrRes.json.error.includes('BELSO_TYPEERROR_NULL_DEREF_777'), false, 'TypeError belső szövege nem szivároghat ki!');
+    assert.strictEqual(typeErrRes.json.requestId, typeErrRes.headers['x-request-id'], 'TypeError 500-nál a requestId egyezzen az X-Request-Id fejléccel!');
+
+    // Mappasorrend végponton jelöletlen sima Error -> fail-closed maszkolt 500 (nem 400!)
+    let plainErrRes;
+    try {
+      quizRepo.reorderFolders = () => {
+        throw new Error('BELSO_JELOLET_SIMA_ERROR_555');
+      };
+      plainErrRes = await httpReq(port, '/api/admin/quiz-folders/reorder', {
+        method: 'PUT',
+        headers: { Cookie: adminCookie3, 'Content-Type': 'application/json' },
+        body: { folderIds: [1], expectedOrderIds: [1] }
+      });
+    } finally {
+      quizRepo.reorderFolders = origReorderFolders;
+    }
+    assert.strictEqual(plainErrRes.status, 500, 'Jelöletlen sima Error esetén fail-closed 500-at kell adni!');
+    assert.strictEqual(plainErrRes.json.error.includes('BELSO_JELOLET_SIMA_ERROR_555'), false, 'Jelöletlen Error szövege nem szivároghat ki!');
+    assert.strictEqual(plainErrRes.json.requestId, plainErrRes.headers['x-request-id']);
+
+    // Mappaátnevezés végponton (korábbi közvetlen 400-as catch) szimulált belső hiba -> maszkolt 500!
+    const origRenameFolder = quizRepo.renameFolder;
+    let renameErrRes;
+    try {
+      quizRepo.renameFolder = () => {
+        throw new Error('BELSO_RENAME_FOLDER_TITOK_444');
+      };
+      renameErrRes = await httpReq(port, '/api/admin/quiz-folders/1', {
+        method: 'PUT',
+        headers: { Cookie: adminCookie3, 'Content-Type': 'application/json' },
+        body: { name: 'Új név' }
+      });
+    } finally {
+      quizRepo.renameFolder = origRenameFolder;
+    }
+    assert.strictEqual(renameErrRes.status, 500, 'Mappaátnevezés váratlan hibájánál maszkolt 500 kell!');
+    assert.strictEqual(renameErrRes.json.error.includes('BELSO_RENAME_FOLDER_TITOK_444'), false);
+    assert.strictEqual(renameErrRes.json.requestId, renameErrRes.headers['x-request-id']);
+
+    // Olvashatatlan / sérült tesztcsomag ZIP import -> explicit 400 (nem 500!)
+    const pkgBoundary = '----AuditPkgBoundary7MA4YWxkTrZu0gW';
+    const corruptPkgBody = Buffer.concat([
+      Buffer.from(`--${pkgBoundary}\r\nContent-Disposition: form-data; name="package"; filename="corrupt.zip"\r\nContent-Type: application/zip\r\n\r\nNOT_A_VALID_ZIP_FILE_CONTENT`, 'utf8'),
+      Buffer.from(`\r\n--${pkgBoundary}--\r\n`, 'utf8')
+    ]);
+    const corruptPkgRes = await httpReq(port, '/api/admin/quizzes/import-package', {
+      method: 'POST',
+      headers: {
+        Cookie: adminCookie3,
+        'Content-Type': `multipart/form-data; boundary=${pkgBoundary}`,
+        'Content-Length': corruptPkgBody.length
+      },
+      body: corruptPkgBody
+    });
+    assert.strictEqual(corruptPkgRes.status, 400, 'Olvashatatlan tesztcsomag ZIP esetén 400-as választ kell adni!');
+    assert.strictEqual(corruptPkgRes.json && corruptPkgRes.json.code, 'INVALID_PACKAGE_ZIP');
+
+    // Tanári léptetés (question-index és complete-questions): nem létező dolgozat -> 404, belső hiba -> maszkolt 500
+    const qIdx404 = await httpReq(port, '/api/admin/sessions/999999/question-index', {
+      method: 'POST',
+      headers: { Cookie: adminCookie3, 'Content-Type': 'application/json' },
+      body: { questionIndex: 0 }
+    });
+    assert.strictEqual(qIdx404.status, 404, 'question-index nem létező dolgozatnál 404-et adjon!');
+    assert.strictEqual(qIdx404.json && qIdx404.json.code, 'SESSION_NOT_FOUND');
+
+    const comp404 = await httpReq(port, '/api/admin/sessions/999999/complete-questions', {
+      method: 'POST',
+      headers: { Cookie: adminCookie3, 'Content-Type': 'application/json' },
+      body: {}
+    });
+    assert.strictEqual(comp404.status, 404, 'complete-questions nem létező dolgozatnál 404-et adjon!');
+    assert.strictEqual(comp404.json && comp404.json.code, 'SESSION_NOT_FOUND');
+
+    const origSetQIdx = sessionRepo.setTeacherQuestionIndex;
+    let qIdx500;
+    try {
+      sessionRepo.setTeacherQuestionIndex = () => {
+        throw new Error('BELSO_QIDX_TITOK_321');
+      };
+      qIdx500 = await httpReq(port, '/api/admin/sessions/1/question-index', {
+        method: 'POST',
+        headers: { Cookie: adminCookie3, 'Content-Type': 'application/json' },
+        body: { questionIndex: 0 }
+      });
+    } finally {
+      sessionRepo.setTeacherQuestionIndex = origSetQIdx;
+    }
+    assert.strictEqual(qIdx500.status, 500, 'question-index váratlan hibánál maszkolt 500-at adjon!');
+    assert.strictEqual(qIdx500.json.error.includes('BELSO_QIDX_TITOK_321'), false);
+    assert.strictEqual(qIdx500.json.requestId, qIdx500.headers['x-request-id']);
+
+    const origCompleteQ = sessionRepo.completeTeacherPacedQuestions;
+    let comp500;
+    try {
+      sessionRepo.completeTeacherPacedQuestions = () => {
+        throw new Error('BELSO_COMPQ_TITOK_654');
+      };
+      comp500 = await httpReq(port, '/api/admin/sessions/1/complete-questions', {
+        method: 'POST',
+        headers: { Cookie: adminCookie3, 'Content-Type': 'application/json' },
+        body: {}
+      });
+    } finally {
+      sessionRepo.completeTeacherPacedQuestions = origCompleteQ;
+    }
+    assert.strictEqual(comp500.status, 500, 'complete-questions váratlan hibánál maszkolt 500-at adjon!');
+    assert.strictEqual(comp500.json.error.includes('BELSO_COMPQ_TITOK_654'), false);
+    assert.strictEqual(comp500.json.requestId, comp500.headers['x-request-id']);
+
+    console.log('✓ Egységes fail-closed 5xx hibakezelés (question-index, complete-questions, mappaátnevezés, TypeError, sima Error, ZIP-export) és üzleti 4xx válaszok igazolva.');
+
+    // -------------------------------------------------------------------------
+    // 8. TESZT: Leválasztott authRoutes és rosterRoutes végpontok, fejlécek és jogosultságok
+    // -------------------------------------------------------------------------
+    console.log('\n--- 8. TESZT: authRoutes és rosterRoutes (URL, no-store, jogosultság, válaszformátum) ---');
+    const authCheckPub = await httpReq(port, '/api/auth/check');
+    assert.strictEqual(authCheckPub.status, 200);
+    assert.strictEqual(authCheckPub.json.isAuthenticated, false);
+    assert.ok((authCheckPub.headers['cache-control'] || '').includes('no-store'), 'authRoutes megkapja a globális no-store fejlécet!');
+
+    const subjectsRes = await httpReq(port, '/api/subjects');
+    assert.strictEqual(subjectsRes.status, 200);
+    assert.ok(Array.isArray(subjectsRes.json) && subjectsRes.json.length > 0);
+    assert.ok((subjectsRes.headers['cache-control'] || '').includes('no-store'), 'rosterRoutes megkapja a globális no-store fejlécet!');
+
+    // Hitelesítés nélkül az admin roster végpontok 401-et adnak
+    const unauthSave = await httpReq(port, '/api/admin/classes/9.z/students', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: { students: ['Teszt Elek'] }
+    });
+    assert.strictEqual(unauthSave.status, 401);
+    const unauthExport = await httpReq(port, '/api/admin/roster/export');
+    assert.strictEqual(unauthExport.status, 401);
+    const unauthDelete = await httpReq(port, '/api/admin/classes/9.z', { method: 'DELETE' });
+    assert.strictEqual(unauthDelete.status, 401);
+
+    // Hitelesített CRUD + CSV import + XLSX export a rosterRoutes-on
+    const saveRosterRes = await httpReq(port, '/api/admin/classes/9.z/students', {
+      method: 'POST',
+      headers: { Cookie: adminCookie3, 'Content-Type': 'application/json' },
+      body: { students: ['Teszt Anna', 'Teszt Béla'] }
+    });
+    assert.strictEqual(saveRosterRes.status, 200);
+    assert.strictEqual(saveRosterRes.json.success, true);
+    assert.strictEqual(saveRosterRes.json.students.length, 2);
+
+    const listStudentsRes = await httpReq(port, '/api/classes/9.z/students');
+    assert.strictEqual(listStudentsRes.status, 200);
+    assert.strictEqual(listStudentsRes.json.length, 2);
+    assert.strictEqual(typeof listStudentsRes.json[0].is_occupied, 'boolean');
+
+    const exportRosterRes = await httpReq(port, '/api/admin/roster/export', { headers: { Cookie: adminCookie3 } });
+    assert.strictEqual(exportRosterRes.status, 200);
+    assert.ok((exportRosterRes.headers['content-type'] || '').includes('spreadsheetml'), 'XLSX Content-Type megmaradt!');
+
+    const csvBoundary = '----AuditCsvBoundary7MA4YWxkTrZu0gW';
+    const csvPayload = 'Név;Osztály\r\n"Importált Gábor";9.z\r\n';
+    const csvBody = Buffer.concat([
+      Buffer.from(`--${csvBoundary}\r\nContent-Disposition: form-data; name="file"; filename="nevsor.csv"\r\nContent-Type: text/csv\r\n\r\n${csvPayload}`, 'utf8'),
+      Buffer.from(`\r\n--${csvBoundary}--\r\n`, 'utf8')
+    ]);
+    const importRosterRes = await httpReq(port, '/api/admin/roster/import', {
+      method: 'POST',
+      headers: {
+        Cookie: adminCookie3,
+        'Content-Type': `multipart/form-data; boundary=${csvBoundary}`,
+        'Content-Length': csvBody.length
+      },
+      body: csvBody
+    });
+    assert.strictEqual(importRosterRes.status, 200);
+    assert.strictEqual(importRosterRes.json.success, true);
+    assert.strictEqual(importRosterRes.json.insertedCount, 1);
+
+    const delClassRes = await httpReq(port, '/api/admin/classes/9.z', {
+      method: 'DELETE',
+      headers: { Cookie: adminCookie3 }
+    });
+    assert.strictEqual(delClassRes.status, 200);
+    assert.strictEqual(delClassRes.json.success, true);
+    assert.strictEqual(delClassRes.json.deletedCount, 1);
+    console.log('✓ authRoutes és rosterRoutes összes végpontja, fejléce és jogosultsága igazolt.');
+
+    // -------------------------------------------------------------------------
+    // 9. TESZT: Leválasztott quizRoutes és systemRoutes végpontok, sorrend és jogosultságok
+    // -------------------------------------------------------------------------
+    console.log('\n--- 9. TESZT: quizRoutes és systemRoutes (URL, sorrend, no-store, jogosultság) ---');
+    const unauthQuizzes = await httpReq(port, '/api/admin/quizzes');
+    assert.strictEqual(unauthQuizzes.status, 401);
+    const unauthSettings = await httpReq(port, '/api/admin/settings');
+    assert.strictEqual(unauthSettings.status, 401);
+    const unauthDiag = await httpReq(port, '/api/admin/diagnostics/status');
+    assert.strictEqual(unauthDiag.status, 401);
+
+    const quizzesRes = await httpReq(port, '/api/admin/quizzes', { headers: { Cookie: adminCookie3 } });
+    assert.strictEqual(quizzesRes.status, 200);
+    assert.ok(Array.isArray(quizzesRes.json));
+    assert.ok((quizzesRes.headers['cache-control'] || '').includes('no-store'), 'quizRoutes megkapja a no-store fejlécet!');
+
+    // Útvonalsorrend ellenőrzés: /reorder megelőzi /:id-t (hiányzó expectedOrderIds -> 400 INVALID_EXPECTED_ORDER)
+    const reorderFolderBad = await httpReq(port, '/api/admin/quiz-folders/reorder', {
+      method: 'PUT',
+      headers: { Cookie: adminCookie3, 'Content-Type': 'application/json' },
+      body: { folderIds: [] }
+    });
+    assert.strictEqual(reorderFolderBad.status, 400);
+    assert.strictEqual(reorderFolderBad.json.code, 'INVALID_EXPECTED_ORDER');
+
+    const reorderQuizBad = await httpReq(port, '/api/admin/quizzes/reorder', {
+      method: 'PUT',
+      headers: { Cookie: adminCookie3, 'Content-Type': 'application/json' },
+      body: { quizIds: [] }
+    });
+    assert.strictEqual(reorderQuizBad.status, 400);
+    assert.strictEqual(reorderQuizBad.json.code, 'INVALID_EXPECTED_ORDER');
+
+    // systemRoutes: beállítások és diagnosztika
+    const settingsRes = await httpReq(port, '/api/admin/settings', { headers: { Cookie: adminCookie3 } });
+    assert.strictEqual(settingsRes.status, 200);
+    assert.strictEqual(settingsRes.json.success, true);
+    assert.ok(settingsRes.json.settings && typeof settingsRes.json.settings === 'object');
+    assert.ok((settingsRes.headers['cache-control'] || '').includes('no-store'), 'systemRoutes megkapja a no-store fejlécet!');
+
+    const diagStatusRes = await httpReq(port, '/api/admin/diagnostics/status', { headers: { Cookie: adminCookie3 } });
+    assert.strictEqual(diagStatusRes.status, 200);
+    assert.strictEqual(diagStatusRes.json.success, true);
+    console.log('✓ quizRoutes és systemRoutes végpontjai, útvonalsorrendje és jogosultságai igazoltak.');
+
+    // -------------------------------------------------------------------------
+    // 10. TESZT: imageStorage – sikertelen mentés után a régi kép megmarad, temp fájl kezelhető
+    // -------------------------------------------------------------------------
+    console.log('\n--- 10. TESZT: imageStorage rollback és ideiglenes fájlok kezelhetősége ---');
+    const tempImgDir = path.join(config.uploadsDir, 'quizzes', 'temp');
+    fs.mkdirSync(tempImgDir, { recursive: true });
+    const oldTempName = `old_img_${Date.now()}.png`;
+    const newTempName = `new_img_${Date.now()}.png`;
+    const oldTempFull = path.join(tempImgDir, oldTempName);
+    const newTempFull = path.join(tempImgDir, newTempName);
+    fs.writeFileSync(oldTempFull, Buffer.from('OLD_IMAGE_BYTES_V1'));
+    fs.writeFileSync(newTempFull, Buffer.from('NEW_IMAGE_BYTES_V2'));
+
+    const imgQuiz = quizRepo.createQuiz({
+      subject_id: 1,
+      title: 'Kép rollback próba',
+      subject_grade: '6',
+      questions: [{
+        question_type: 'SHORT',
+        question_text: 'Eredeti képes kérdés',
+        image_path: `/uploads/quizzes/temp/${oldTempName}`,
+        correct_answer: 'ok',
+        points: 1
+      }]
+    });
+    const oldPermRel = imgQuiz.questions[0].image_path;
+    assert.strictEqual(oldPermRel, `/uploads/quizzes/quiz-${imgQuiz.id}/${oldTempName}`);
+    const oldPermFull = path.join(config.uploadsDir, 'quizzes', `quiz-${imgQuiz.id}`, oldTempName);
+    assert.strictEqual(fs.existsSync(oldPermFull), true, 'Az eredeti kép publikálva lett!');
+    assert.strictEqual(fs.existsSync(oldTempFull), false, 'A felhasznált régi temp fájl kitakarítva!');
+
+    // Szimulált DB-hiba updateQuiz közben (érvénytelen subject_id idegenkulcs-hiba -> tx rollback!)
+    let failedUpdate = false;
+    try {
+      quizRepo.updateQuiz(imgQuiz.id, {
+        subject_id: 999999,
+        title: 'Kép rollback próba (elbukó)',
+        subject_grade: '6',
+        default_time_limit_min: 0,
+        questions: [{
+          id: imgQuiz.questions[0].id,
+          question_type: 'SHORT',
+          question_text: 'Új képes kérdés',
+          image_path: `/uploads/quizzes/temp/${newTempName}`,
+          correct_answer: 'ok',
+          points: 1
+        }]
+      });
+    } catch {
+      failedUpdate = true;
+    }
+    assert.strictEqual(failedUpdate, true, 'Az érvénytelen subject_id miatti mentésnek el kell buknia!');
+
+    // 1. A régi kép fizikailag és DB-ben is sértetlenül megmaradt
+    const afterFailQuiz = quizRepo.getQuizById(imgQuiz.id, false);
+    assert.strictEqual(afterFailQuiz.questions[0].image_path, oldPermRel, 'Sikertelen mentés után a DB hivatkozás a régi képen marad!');
+    assert.strictEqual(fs.existsSync(oldPermFull), true, 'Sikertelen mentés után a régi képfájl használható marad!');
+    assert.strictEqual(fs.readFileSync(oldPermFull, 'utf8'), 'OLD_IMAGE_BYTES_V1');
+
+    // 2. Az újonnan másolt célfájl vissza lett törölve a kvízmappából
+    const newPermFull = path.join(config.uploadsDir, 'quizzes', `quiz-${imgQuiz.id}`, newTempName);
+    assert.strictEqual(fs.existsSync(newPermFull), false, 'A félbeszakadt mentés célfájlja vissza lett törölve!');
+
+    // 3. A forrás temp fájl megmaradt és továbbra is kezelhető (újrapróbálható, vagy takarítható)
+    assert.strictEqual(fs.existsSync(newTempFull), true, 'A forrás ideiglenes fájl megmaradt újrapróbáláshoz!');
+    quizRepo.cleanExpiredTempImages(0);
+    assert.strictEqual(fs.existsSync(newTempFull), false, 'Az elvetett ideiglenes fájl a temp-takarítóval eltávolítható!');
+
+    quizRepo.deleteQuiz(imgQuiz.id);
+    console.log('✓ imageStorage rollback: sikertelen mentés után a régi kép sértetlen, az új célfájl visszatörölve, a temp fájl kezelhető.');
   } finally {
     await gracefulShutdown('AUDIT_TEST_DONE');
   }

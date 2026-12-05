@@ -1,0 +1,3 @@
+1. A Beállítások és mentés felületén az Alapértelmezések visszaállítása és Beállítások mentése gombok kerüljenek fel  felülre a Beállítások és biztonsági mentés sorába, hasonlóan pl. a Tesztszerkesztő felületén, ahol a Feladatsorok és kérdések sorában vannak a gombok, pl. Tesztcsomag import (.zip), PDF importálása stb.
+
+2. A program ikonja ne átlátszó háttérrel legyen, hanem fehér háttérrel.

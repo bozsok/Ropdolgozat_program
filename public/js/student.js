@@ -438,6 +438,10 @@
   const teacherLoginErrorText = document.getElementById('teacher-login-error-text');
   const studentTopBar = document.getElementById('student-top-bar');
   const formTeacherLogin = document.getElementById('form-teacher-login');
+  const quizEntryForm = document.getElementById('quiz-entry-form');
+  if (quizEntryForm) {
+    quizEntryForm.addEventListener('submit', (e) => e.preventDefault());
+  }
 
   // Belépési lenyíló listák és gombok (2 lépéses varázsló, 0 Gépelés)
   const loginContainer = document.getElementById('login-container');

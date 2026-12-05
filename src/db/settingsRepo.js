@@ -61,10 +61,10 @@ function saveSettings({ grade_thresholds, classroom_settings }) {
     const t5 = Number(grade_thresholds[5] ?? grade_thresholds['5']);
 
     if (!Number.isFinite(t2) || !Number.isFinite(t3) || !Number.isFinite(t4) || !Number.isFinite(t5)) {
-      throw new Error('A ponthatároknak érvényes számoknak kell lenniük!');
+      throw Object.assign(new Error('A ponthatároknak érvényes számoknak kell lenniük!'), { status: 400 });
     }
     if (t2 <= 0 || t2 >= t3 || t3 >= t4 || t4 >= t5 || t5 > 100) {
-      throw new Error('A ponthatároknak szigorúan növekvő sorrendben kell állniuk (0 < 2-es < 3-as < 4-es < 5-ös <= 100)!');
+      throw Object.assign(new Error('A ponthatároknak szigorúan növekvő sorrendben kell állniuk (0 < 2-es < 3-as < 4-es < 5-ös <= 100)!'), { status: 400 });
     }
   }
 

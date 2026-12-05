@@ -2,6 +2,12 @@ const crypto = require('crypto');
 const db = require('./init');
 const grader = require('../services/grader');
 const settingsRepo = require('./settingsRepo');
+
+function clientError(message, status = 400) {
+  const err = new Error(message);
+  err.status = status;
+  return err;
+}
 const quizRepo = require('./quizRepo');
 
 /**
@@ -261,19 +267,19 @@ function startSession({
   grade_thresholds = null
 }) {
   const trimmedGrade = String(grade_level || '').trim();
-  if (!trimmedGrade) throw new Error('Az évfolyam megadása kötelező!');
-  if (!quiz_id) throw new Error('A teszt kiválasztása kötelező!');
+  if (!trimmedGrade) throw clientError('Az évfolyam megadása kötelező!');
+  if (!quiz_id) throw clientError('A teszt kiválasztása kötelező!');
 
   // Ellenőrizzük, hogy a kiválasztott teszt létezik-e és nincs-e törölve (Report 17 / 1.3 fejezet)
   const quizCheck = db.prepare('SELECT id, is_deleted FROM quizzes WHERE id = ?').get(quiz_id);
   if (!quizCheck || quizCheck.is_deleted === 1) {
-    throw new Error('A kiválasztott teszt nem található vagy korábban törlésre került!');
+    throw clientError('A kiválasztott teszt nem található vagy korábban törlésre került!');
   }
 
   // Ellenőrizzük, hogy fut-e már aktív dolgozat ezen a csatornán
   const existingActive = getActiveSessionByChannel(subject_id, trimmedGrade);
   if (existingActive) {
-    throw new Error(`Ezen a csatornán (${existingActive.subject_name} ${trimmedGrade}. évfolyam) már fut egy aktív dolgozat! Előbb azt kell lezárni.`);
+    throw clientError(`Ezen a csatornán (${existingActive.subject_name} ${trimmedGrade}. évfolyam) már fut egy aktív dolgozat! Előbb azt kell lezárni.`);
   }
 
   const activeSettings = settingsRepo.getSettings ? settingsRepo.getSettings() : null;
@@ -301,16 +307,16 @@ function startSession({
   const tx = db.transaction(() => {
     // Kvíz teljes állapotának rögzítése indításkor (Snapshot a Report 15 / 2. fejezet alapján)
     const currentQuiz = quizRepo.getQuizById(Number(quiz_id), false);
-    if (!currentQuiz) throw new Error('A megadott teszt nem található!');
+    if (!currentQuiz) throw clientError('A megadott teszt nem található!');
     if (!currentQuiz.questions || currentQuiz.questions.length === 0) {
-      throw new Error('Üres teszt nem indítható el dolgozatként!');
+      throw clientError('Üres teszt nem indítható el dolgozatként!');
     }
     // A1: Kétértelmű ABCD opciók ellenőrzése indítás előtt (régi/migrált kérdésekre is!)
     quizRepo.validateAbcdQuestionsIntegrity(currentQuiz.questions);
     // Ellenőrizzük, hogy minden feladathoz tartozik-e érvényes megoldókulcs (Report 15 / 3. fejezet)
     for (const q of currentQuiz.questions) {
       if (!q.correct_answer || String(q.correct_answer).trim() === '') {
-        throw new Error(`A(z) ${q.question_order || ''}. kérdésnél hiányzik a megoldókulcs! Kérjük, add meg a helyes választ a Tesztszerkesztőben az indítás előtt.`);
+        throw clientError(`A(z) ${q.question_order || ''}. kérdésnél hiányzik a megoldókulcs! Kérjük, add meg a helyes választ a Tesztszerkesztőben az indítás előtt.`);
       }
     }
     const initialMaxPoints = Number(currentQuiz.total_points) || 0.0;
@@ -359,7 +365,7 @@ function finishSession(sessionId) {
   const tx = db.transaction(() => {
     const sess = db.prepare('SELECT id, mode, status FROM sessions WHERE id = ?').get(sessionId);
     if (!sess || sess.status !== 'ACTIVE') {
-      throw new Error('A dolgozat nem található vagy már le van zárva!');
+      throw clientError('A dolgozat nem található vagy már le van zárva!');
     }
 
     // 1. Open Navigation esetén még a FINISHED beállítása előtt véglegesítjük minden aktív tanuló piszkozatát
@@ -397,7 +403,7 @@ function finishSession(sessionId) {
     `);
     const sessionRes = updateSessionStmt.run(lockedMaxPoints, sessionId, sessionId);
     if (sessionRes.changes === 0) {
-      throw new Error('A dolgozat nem található vagy már le van zárva!');
+      throw clientError('A dolgozat nem található vagy már le van zárva!');
     }
   });
 
@@ -410,8 +416,8 @@ function finishSession(sessionId) {
  */
 function joinSession({ session_id, student_id, student_name, pc_number = null, team_color = null, session_token = null, enforceClassRestriction = false }) {
   const session = getSessionById(session_id);
-  if (!session) throw new Error('A megadott dolgozat nem létezik!');
-  if (session.status !== 'ACTIVE') throw new Error('Ez a dolgozat már lezárult, nem lehet csatlakozni!');
+  if (!session) throw clientError('A megadott dolgozat nem létezik!');
+  if (session.status !== 'ACTIVE') throw clientError('Ez a dolgozat már lezárult, nem lehet csatlakozni!');
 
   // Ellenőrizzük, szerepel-e már a tanuló ebben a dolgozatban (Recovery)
   // Névsoros tanulónál szigorúan student_id alapján keresünk, így különböző osztályú azonos nevű tanulók nem ütköznek.
@@ -435,16 +441,16 @@ function joinSession({ session_id, student_id, student_name, pc_number = null, t
       if (tokenParts.length >= 4) {
         const requiredPc = parseInt(tokenParts[1], 10);
         if (!isNaN(requiredPc) && requiredPc > 0 && pc_number !== requiredPc) {
-          throw new Error(`A tanár a(z) ${requiredPc}. munkaállomásra engedélyezte a gépváltást! Ez a gép a(z) ${pc_number || 'ismeretlen'}.`);
+          throw clientError(`A tanár a(z) ${requiredPc}. munkaállomásra engedélyezte a gépváltást! Ez a gép a(z) ${pc_number || 'ismeretlen'}.`);
         }
         const createdAtMs = parseInt(tokenParts[2], 10);
         if (!isNaN(createdAtMs) && (Date.now() - createdAtMs) > 15 * 60 * 1000) {
-          throw new Error('A gépváltási engedély lejárt (15 perces időkeret). Kérj új engedélyt a tanártól!');
+          throw clientError('A gépváltási engedély lejárt (15 perces időkeret). Kérj új engedélyt a tanártól!');
         }
       } else if (tokenParts.length >= 3) {
         const requiredPc = parseInt(tokenParts[1], 10);
         if (!isNaN(requiredPc) && requiredPc > 0 && pc_number !== requiredPc) {
-          throw new Error(`A tanár a(z) ${requiredPc}. munkaállomásra engedélyezte a gépváltást! Ez a gép a(z) ${pc_number || 'ismeretlen'}.`);
+          throw clientError(`A tanár a(z) ${requiredPc}. munkaállomásra engedélyezte a gépváltást! Ez a gép a(z) ${pc_number || 'ismeretlen'}.`);
         }
       }
 
@@ -482,7 +488,7 @@ function joinSession({ session_id, student_id, student_name, pc_number = null, t
 
     // 2. Eset: OWASP & Report 11 Tokenbiztonság: Másik böngésző nem veheti át a munkamenetet érvényes token nélkül!
     if (!session_token || session_token !== existingParticipant.session_token) {
-      throw new Error(`Ez a tanuló már csatlakozott a dolgozathoz! A munkamenet átvétele érvényes hitelesítő token nélkül nem engedélyezett. Ha gépcsere történt, a tanárnak engedélyeznie kell a gépváltást a vezérlőpulton.`);
+      throw clientError(`Ez a tanuló már csatlakozott a dolgozathoz! A munkamenet átvétele érvényes hitelesítő token nélkül nem engedélyezett. Ha gépcsere történt, a tanárnak engedélyeznie kell a gépváltást a vezérlőpulton.`);
     }
 
     // 3. Eset: Azonos böngésző / érvényes token birtokában normál folytatás
@@ -522,7 +528,7 @@ function joinSession({ session_id, student_id, student_name, pc_number = null, t
     if (allowedClasses.length > 0) {
       const studentRow = db.prepare('SELECT class_name FROM students WHERE id = ?').get(student_id);
       if (studentRow && studentRow.class_name && !allowedClasses.includes(String(studentRow.class_name).trim())) {
-        throw new Error(`Ez a dolgozat csak a(z) ${allowedClasses.join(', ')} osztály számára elérhető!`);
+        throw clientError(`Ez a dolgozat csak a(z) ${allowedClasses.join(', ')} osztály számára elérhető!`);
       }
     }
   }
@@ -719,12 +725,12 @@ function authorizeSeatChange(participantId, targetPcNumber = null) {
     WHERE p.id = ?
   `).get(participantId);
 
-  if (!participant) throw new Error('A résztvevő nem található!');
+  if (!participant) throw clientError('A résztvevő nem található!');
   if (participant.session_status === 'FINISHED') {
-    throw new Error('Lezárt dolgozatban nem engedélyezhető gépváltás!');
+    throw clientError('Lezárt dolgozatban nem engedélyezhető gépváltás!');
   }
   if (participant.is_finished === 1) {
-    throw new Error('A tanuló már befejezte a dolgozatot, gépváltás nem engedélyezhető!');
+    throw clientError('A tanuló már befejezte a dolgozatot, gépváltás nem engedélyezhető!');
   }
 
   const pcTag = (targetPcNumber && parseInt(targetPcNumber, 10) > 0) ? parseInt(targetPcNumber, 10) : 'ANY';
@@ -759,9 +765,9 @@ function resetParticipant(participantId) {
     WHERE p.id = ?
   `).get(participantId);
 
-  if (!participant) throw new Error('A résztvevő nem található!');
+  if (!participant) throw clientError('A résztvevő nem található!');
   if (participant.status === 'FINISHED') {
-    throw new Error('Lezárt dolgozatban a résztvevő nem törölhető és nem oldható fel!');
+    throw clientError('Lezárt dolgozatban a résztvevő nem törölhető és nem oldható fel!');
   }
 
   const tx = db.transaction(() => {
@@ -802,7 +808,7 @@ function submitAnswer({
     WHERE p.id = ?
   `).get(participant_id);
 
-  const makeRejectError = (msg, code) => Object.assign(new Error(msg), { code });
+  const makeRejectError = (msg, code, status = 400) => Object.assign(new Error(msg), { code, status });
 
   if (!preCheck) throw makeRejectError('A résztvevő nem található!', 'PARTICIPANT_UNKNOWN');
 
@@ -1060,7 +1066,7 @@ function overrideAnswer({
 }) {
   const allowedStatuses = ['CORRECT', 'PARTIAL', 'WRONG'];
   if (!allowedStatuses.includes(eval_status)) {
-    throw new Error('Érvénytelen értékelési státusz!');
+    throw clientError('Érvénytelen értékelési státusz!');
   }
 
   const answer = db.prepare(`
@@ -1071,10 +1077,10 @@ function overrideAnswer({
     WHERE a.id = ?
   `).get(answer_id);
 
-  if (!answer) throw new Error('A válasz nem található!');
+  if (!answer) throw clientError('A válasz nem található!');
 
   if (answer.session_status === 'FINISHED') {
-    throw new Error('Lezárt dolgozatban a válaszok és pontszámok utólag nem módosíthatók!');
+    throw clientError('Lezárt dolgozatban a válaszok és pontszámok utólag nem módosíthatók!');
   }
 
   let maxPoints = answer.db_max_points !== null && answer.db_max_points !== undefined ? Number(answer.db_max_points) : 1;
@@ -1095,19 +1101,19 @@ function overrideAnswer({
   if (custom_points !== null && custom_points !== undefined) {
     const numPoints = Number(custom_points);
     if (!Number.isFinite(numPoints)) {
-      throw new Error('A megadott pontszám érvénytelen (csak véges számérték adható meg)!');
+      throw clientError('A megadott pontszám érvénytelen (csak véges számérték adható meg)!');
     }
     if (numPoints < 0) {
-      throw new Error('A megadott pontszám nem lehet negatív!');
+      throw clientError('A megadott pontszám nem lehet negatív!');
     }
     if (numPoints > maxPoints) {
-      throw new Error(`A megadott pontszám (${numPoints} pont) meghaladja a kérdés maximális pontértékét (${maxPoints} pont)!`);
+      throw clientError(`A megadott pontszám (${numPoints} pont) meghaladja a kérdés maximális pontértékét (${maxPoints} pont)!`);
     }
     if (eval_status === 'PARTIAL' && numPoints === 0) {
-      throw new Error('Részpontszám (PARTIAL) esetén a pontszámnak nagyobbnak kell lennie 0-nál!');
+      throw clientError('Részpontszám (PARTIAL) esetén a pontszámnak nagyobbnak kell lennie 0-nál!');
     }
     if (eval_status === 'WRONG' && numPoints > 0) {
-      throw new Error('Hibás (WRONG) értékelés esetén a pontszám kizárólag 0 lehet!');
+      throw clientError('Hibás (WRONG) értékelés esetén a pontszám kizárólag 0 lehet!');
     }
     newPoints = numPoints;
     isCorrect = newPoints > 0 ? 1 : 0;
@@ -1273,9 +1279,9 @@ function getLiveMatrixData(sessionId) {
  */
 function startRace(sessionId) {
   const session = db.prepare('SELECT * FROM sessions WHERE id = ?').get(sessionId);
-  if (!session) throw new Error('A dolgozat nem található!');
-  if (session.status !== 'ACTIVE') throw new Error('Csak aktív dolgozat versenye indítható el!');
-  if (session.mode !== 'SPACE_RACE') throw new Error('Csak űrverseny (Space Race) módban indítható közös rajt!');
+  if (!session) throw clientError('A dolgozat nem található!');
+  if (session.status !== 'ACTIVE') throw clientError('Csak aktív dolgozat versenye indítható el!');
+  if (session.mode !== 'SPACE_RACE') throw clientError('Csak űrverseny (Space Race) módban indítható közös rajt!');
 
   // Idempotens kezelés: az ismételt rajt nem indítja újra az időt (Report 15 / 1. fejezet)
   if (session.current_question_index && session.current_question_index >= 1) {
@@ -1946,7 +1952,7 @@ function getParticipantDrafts(participantId) {
  */
 function deleteSession(sessionId) {
   const session = db.prepare('SELECT id, status FROM sessions WHERE id = ?').get(sessionId);
-  if (!session) throw new Error('A törlendő dolgozat nem található!');
+  if (!session) throw clientError('A törlendő dolgozat nem található!');
   if (session.status === 'ACTIVE') {
     throw Object.assign(
       new Error('Folyamatban lévő dolgozat nem törölhető! Előbb zárd le a dolgozatot.'),

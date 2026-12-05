@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Okoskodó – Tanári vezérlőpult</title>
-  <link rel="icon" type="image/png" href="/img/favicon.png">
+  <link rel="icon" type="image/png" href="/img/favicon.png?v=1.37.28">
   <link rel="preload" href="/fonts/nunito-sans-latin.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="/fonts/nunito-sans-latin-ext.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/css/style.css?v=1.37.24">
@@ -43,7 +43,7 @@
         <h2 class="card-title">🔐 Tanári bejelentkezés</h2>
         <p class="card-subtitle">Kérlek, add meg a tanári jelszót a hozzáféréshez!</p>
       </div>
-      <form id="form-login" onsubmit="return false;">
+      <form id="form-login">
         <div class="form-group">
           <label class="form-label" for="input-pin">Tanári jelszó:</label>
           <input type="password" id="input-pin" class="form-control" placeholder="Jelszó..." autofocus autocomplete="current-password">
@@ -569,7 +569,7 @@
           </button>
         </div>
 
-        <form id="form-quiz-editor" onsubmit="return false;">
+        <form id="form-quiz-editor">
           <input type="hidden" id="edit-quiz-id">
           
           <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 16px;">
@@ -755,9 +755,29 @@
             Rendszerbeállítások, offline adatvédelem, értékelési határok és tantermi felügyeleti opciók kezelése.
           </p>
         </div>
+        <div style="display: flex; gap: 10px; align-items: center; flex-wrap: wrap;">
+          <button type="button" id="btn-reset-settings" class="btn btn-secondary">
+            <span class="material-symbols-outlined" style="font-size: 19px; vertical-align: middle; margin-right: 4px;">restart_alt</span>
+            <span>Alapértelmezések visszaállítása</span>
+          </button>
+          <button type="button" id="btn-save-settings" class="btn btn-primary">
+            <span class="material-symbols-outlined" style="font-size: 19px; vertical-align: middle; margin-right: 4px;">save</span>
+            <span>Beállítások mentése</span>
+          </button>
+        </div>
       </div>
 
       <div class="settings-container">
+        <!-- VISSZAJELZÉS SÁV -->
+        <div id="settings-toast" class="settings-toast" style="display: none;">
+          <div class="settings-toast-content">
+            <span class="material-symbols-outlined toast-icon">check_circle</span>
+            <span id="settings-toast-message" class="toast-text">A beállítások sikeresen mentve!</span>
+          </div>
+          <button type="button" class="toast-close-btn" data-dismiss-target="settings-toast">
+            <span class="material-symbols-outlined">close</span>
+          </button>
+        </div>
         <!-- 1. SZEKCIÓ: ÉRTÉKELÉSI HATÁROK (GRADE THRESHOLDS) -->
         <div class="card settings-card">
           <div class="settings-card-header">
@@ -936,28 +956,6 @@
           </div>
         </div>
 
-        <!-- VISSZAJELZÉS ÉS MŰVELETI SÁV -->
-        <div id="settings-toast" class="settings-toast" style="display: none;">
-          <div class="settings-toast-content">
-            <span class="material-symbols-outlined toast-icon">check_circle</span>
-            <span id="settings-toast-message" class="toast-text">A beállítások sikeresen mentve!</span>
-          </div>
-          <button type="button" class="toast-close-btn" onclick="document.getElementById('settings-toast').style.display='none'">
-            <span class="material-symbols-outlined">close</span>
-          </button>
-        </div>
-
-        <div class="card settings-action-bar">
-          <button type="button" id="btn-reset-settings" class="btn btn-secondary">
-            <span class="material-symbols-outlined">restart_alt</span>
-            <span>Alapértelmezések visszaállítása</span>
-          </button>
-          <button type="button" id="btn-save-settings" class="btn btn-primary">
-            <span class="material-symbols-outlined">save</span>
-            <span>Beállítások mentése</span>
-          </button>
-        </div>
-
         <!-- 3. SZEKCIÓ: BIZTONSÁGI MENTÉS ÉS ADATKEZELÉS -->
         <div class="card settings-card">
           <div class="settings-card-header">
@@ -1099,12 +1097,12 @@
             <p class="card-subtitle" style="margin: 2px 0 0 0; font-size: 0.85rem; color: var(--text-muted);">Válaszd ki a tantárgyat, az évfolyamot és a tesztet!</p>
           </div>
         </div>
-        <button type="button" class="calm-modal-close-btn" onclick="closeModal('modal-start-session')" title="Bezárás">
+        <button type="button" class="calm-modal-close-btn" data-close-modal="modal-start-session" title="Bezárás">
           <span class="material-symbols-outlined">close</span>
         </button>
       </div>
 
-      <form id="form-start-session" onsubmit="return false;">
+      <form id="form-start-session">
         <div class="form-group">
           <label class="form-label" for="start-subject-id">Tantárgy:</label>
           <select id="start-subject-id" class="form-control"></select>
@@ -1154,7 +1152,7 @@
         </div>
 
         <div class="modal-footer" style="display: flex; justify-content: flex-end; gap: 10px; margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--border-color, #e4e1e5);">
-          <button type="button" class="btn btn-secondary" onclick="closeModal('modal-start-session')">Mégse</button>
+          <button type="button" class="btn btn-secondary" data-close-modal="modal-start-session">Mégse</button>
           <button type="submit" id="btn-confirm-start" class="btn btn-primary">
             <span class="material-symbols-outlined" style="font-size: 19px;">rocket_launch</span>
             <span>Dolgozat indítása</span>
@@ -1177,7 +1175,7 @@
             <p class="card-subtitle" style="margin: 2px 0 0 0; font-size: 0.85rem; color: var(--text-muted);">Biztosan befejezed a kérdések léptetését?</p>
           </div>
         </div>
-        <button type="button" class="calm-modal-close-btn" onclick="closeModal('modal-confirm-tp-complete')" title="Bezárás">
+        <button type="button" class="calm-modal-close-btn" data-close-modal="modal-confirm-tp-complete" title="Bezárás">
           <span class="material-symbols-outlined">close</span>
         </button>
       </div>
@@ -1191,7 +1189,7 @@
         </div>
       </div>
       <div class="modal-footer" style="display: flex; justify-content: flex-end; gap: 10px; margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--border-color, #e4e1e5);">
-        <button type="button" class="btn btn-secondary" onclick="closeModal('modal-confirm-tp-complete')">Mégse</button>
+        <button type="button" class="btn btn-secondary" data-close-modal="modal-confirm-tp-complete">Mégse</button>
         <button type="button" id="btn-submit-tp-complete" class="btn btn-primary">
           <span class="material-symbols-outlined" style="font-size: 19px;">flag</span>
           <span>Összegzés megjelenítése</span>
@@ -1213,7 +1211,7 @@
             <p class="card-subtitle" style="margin: 2px 0 0 0; font-size: 0.85rem; color: var(--text-muted);">Biztosan befejezed a folyamatban lévő dolgozatot?</p>
           </div>
         </div>
-        <button type="button" class="calm-modal-close-btn" onclick="closeModal('modal-confirm-finish')" title="Bezárás">
+        <button type="button" class="calm-modal-close-btn" data-close-modal="modal-confirm-finish" title="Bezárás">
           <span class="material-symbols-outlined">close</span>
         </button>
       </div>
@@ -1227,7 +1225,7 @@
         </div>
       </div>
       <div class="modal-footer" style="display: flex; justify-content: flex-end; gap: 10px; margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--border-color, #e4e1e5);">
-        <button type="button" class="btn btn-secondary" onclick="closeModal('modal-confirm-finish')">Mégse</button>
+        <button type="button" class="btn btn-secondary" data-close-modal="modal-confirm-finish">Mégse</button>
         <button type="button" id="btn-submit-finish-session" class="btn btn-danger">
           <span class="material-symbols-outlined" style="font-size: 19px;">lock</span>
           <span>Dolgozat lezárása</span>
@@ -1253,7 +1251,7 @@
         </div>
       </div>
       <div class="modal-footer">
-        <button type="button" class="btn btn-secondary" onclick="closeModal('modal-confirm-delete-name')">Mégse</button>
+        <button type="button" class="btn btn-secondary" data-close-modal="modal-confirm-delete-name">Mégse</button>
         <button type="button" id="btn-submit-delete-name" class="btn btn-danger">🗑️ Név törlése</button>
       </div>
     </div>
@@ -1276,7 +1274,7 @@
         </div>
       </div>
       <div class="modal-footer">
-        <button type="button" class="btn btn-secondary" onclick="closeModal('modal-confirm-seat-change')">Mégse</button>
+        <button type="button" class="btn btn-secondary" data-close-modal="modal-confirm-seat-change">Mégse</button>
         <button type="button" id="btn-submit-seat-change" class="btn btn-primary">💺 Gépváltás engedélyezése</button>
       </div>
     </div>
@@ -1291,7 +1289,7 @@
       <div id="admin-alert-message" style="padding: 14px 0; color: var(--text-main, #1b1b1e); line-height: 1.6; font-size: 0.95rem;">
       </div>
       <div class="modal-footer">
-        <button type="button" class="btn btn-primary" onclick="closeModal('modal-admin-alert')">Rendben</button>
+        <button type="button" class="btn btn-primary" data-close-modal="modal-admin-alert">Rendben</button>
       </div>
     </div>
   </div>
@@ -1313,7 +1311,7 @@
         </div>
       </div>
       <div class="modal-footer">
-        <button type="button" class="btn btn-secondary" onclick="closeModal('modal-confirm-delete-session')">Mégse</button>
+        <button type="button" class="btn btn-secondary" data-close-modal="modal-confirm-delete-session">Mégse</button>
         <button type="button" id="btn-submit-delete-session" class="btn btn-danger">🗑️ Dolgozat végleges törlése</button>
       </div>
     </div>
@@ -1336,7 +1334,7 @@
         </div>
       </div>
       <div class="modal-footer">
-        <button type="button" class="btn btn-secondary" onclick="closeModal('modal-confirm-delete-quiz')">Mégse</button>
+        <button type="button" class="btn btn-secondary" data-close-modal="modal-confirm-delete-quiz">Mégse</button>
         <button type="button" id="btn-submit-delete-quiz" class="btn btn-danger">🗑️ Teszt törlése</button>
       </div>
     </div>
@@ -1356,7 +1354,7 @@
         </div>
       </div>
       <div class="modal-footer">
-        <button type="button" class="btn btn-secondary" onclick="closeModal('modal-confirm-delete-folder')">Mégse</button>
+        <button type="button" class="btn btn-secondary" data-close-modal="modal-confirm-delete-folder">Mégse</button>
         <button type="button" id="btn-submit-delete-folder" class="btn btn-danger">🗑️ Mappa törlése</button>
       </div>
     </div>
@@ -1379,7 +1377,7 @@
         </div>
       </div>
       <div class="modal-footer">
-        <button type="button" class="btn btn-secondary" onclick="closeModal('modal-confirm-delete-class')">Mégse</button>
+        <button type="button" class="btn btn-secondary" data-close-modal="modal-confirm-delete-class">Mégse</button>
         <button type="button" id="btn-submit-delete-class" class="btn btn-danger">🗑️ Osztály törlése</button>
       </div>
     </div>
@@ -1395,7 +1393,7 @@
             KRÉTA Excel (.xlsx) vagy CSV névsorok beolvasása
           </p>
         </div>
-        <button type="button" class="btn btn-secondary btn-sm" onclick="closeModal('modal-import-roster')" title="Bezárás">
+        <button type="button" class="btn btn-secondary btn-sm" data-close-modal="modal-import-roster" title="Bezárás">
           <span class="material-symbols-outlined" style="font-size: 18px;">close</span>
         </button>
       </div>
@@ -1432,7 +1430,7 @@
       </div>
 
       <div class="modal-footer" style="display: flex; justify-content: flex-end; gap: 10px;">
-        <button type="button" class="btn btn-secondary" onclick="closeModal('modal-import-roster')">Mégse</button>
+        <button type="button" class="btn btn-secondary" data-close-modal="modal-import-roster">Mégse</button>
         <button type="button" id="btn-submit-import-roster" class="btn btn-primary" disabled>
           <span class="material-symbols-outlined" style="font-size: 19px;">upload</span>
           <span>Névsorok importálása</span>
@@ -1456,7 +1454,7 @@
             </p>
           </div>
         </div>
-        <button type="button" class="calm-modal-close-btn" onclick="closeModal('modal-import-quiz-pdf')" title="Bezárás">
+        <button type="button" class="calm-modal-close-btn" data-close-modal="modal-import-quiz-pdf" title="Bezárás">
           <span class="material-symbols-outlined" style="font-size: 18px;">close</span>
         </button>
       </div>
@@ -1514,7 +1512,7 @@
       </div>
 
       <div class="modal-footer" style="display: flex; justify-content: flex-end; gap: 10px;">
-        <button type="button" class="btn btn-secondary" onclick="closeModal('modal-import-quiz-pdf')">Mégse</button>
+        <button type="button" class="btn btn-secondary" data-close-modal="modal-import-quiz-pdf">Mégse</button>
         <button type="button" id="btn-submit-import-quiz-pdf" class="btn btn-primary" disabled>
           <span class="material-symbols-outlined" style="font-size: 19px;">upload_file</span>
           <span>Teszt importálása</span>
@@ -1541,7 +1539,7 @@
           <span class="material-symbols-outlined" style="font-size: 18px; vertical-align: middle; margin-right: 4px;">content_copy</span>
           <span>Hibalista másolása</span>
         </button>
-        <button type="button" class="btn btn-primary" onclick="closeModal('modal-import-validation-errors')">Rendben</button>
+        <button type="button" class="btn btn-primary" data-close-modal="modal-import-validation-errors">Rendben</button>
       </div>
     </div>
   </div>
@@ -1582,7 +1580,7 @@
         </div>
       </div>
       <div class="modal-footer">
-        <button type="button" class="btn btn-secondary" onclick="closeModal('modal-move-quiz')">Mégse</button>
+        <button type="button" class="btn btn-secondary" data-close-modal="modal-move-quiz">Mégse</button>
         <button type="button" id="btn-submit-move-quiz" class="btn btn-primary">📁 Áthelyezés</button>
       </div>
     </div>
@@ -1608,7 +1606,7 @@
         </div>
       </div>
       <div class="modal-footer">
-        <button type="button" class="btn btn-secondary" onclick="closeModal('modal-move-folder')">Mégse</button>
+        <button type="button" class="btn btn-secondary" data-close-modal="modal-move-folder">Mégse</button>
         <button type="button" id="btn-submit-move-folder" class="btn btn-primary">📁 Áthelyezés</button>
       </div>
     </div>
@@ -1627,7 +1625,7 @@
             <p style="margin: 0; font-size: 0.88rem; color: var(--text-muted);">Két teszt kérdéseinek összefűzése egyetlen új feladatsorrá.</p>
           </div>
         </div>
-        <button type="button" class="calm-modal-close-btn" onclick="closeModal('modal-merge-quizzes')" title="Bezárás">
+        <button type="button" class="calm-modal-close-btn" data-close-modal="modal-merge-quizzes" title="Bezárás">
           <span class="material-symbols-outlined">close</span>
         </button>
       </div>
@@ -1673,7 +1671,7 @@
       </div>
 
       <div class="modal-footer">
-        <button type="button" class="btn btn-secondary" onclick="closeModal('modal-merge-quizzes')">Mégse</button>
+        <button type="button" class="btn btn-secondary" data-close-modal="modal-merge-quizzes">Mégse</button>
         <button type="button" id="btn-submit-merge-quizzes" class="btn btn-primary">
           <span class="material-symbols-outlined" style="font-size: 18px; vertical-align: middle; margin-right: 4px;">call_merge</span>
           <span>Egyesített teszt létrehozása</span>
@@ -1695,7 +1693,7 @@
             <p style="margin: 0; font-size: 0.88rem; color: var(--text-muted);">Válaszd ki a létrehozandó kérdés típusát!</p>
           </div>
         </div>
-        <button type="button" class="calm-modal-close-btn" onclick="closeModal('modal-qtype-picker')" title="Bezárás">
+        <button type="button" class="calm-modal-close-btn" data-close-modal="modal-qtype-picker" title="Bezárás">
           <span class="material-symbols-outlined">close</span>
         </button>
       </div>
@@ -1739,7 +1737,7 @@
       </div>
 
       <div class="modal-footer" style="margin-top: 18px; border-top: 1px solid var(--border-color); padding-top: 12px;">
-        <button type="button" class="btn btn-secondary" onclick="closeModal('modal-qtype-picker')">Mégse</button>
+        <button type="button" class="btn btn-secondary" data-close-modal="modal-qtype-picker">Mégse</button>
       </div>
     </div>
   </div>
@@ -1757,7 +1755,7 @@
             <p id="live-export-modal-subtitle" class="card-subtitle" style="margin: 2px 0 0 0; font-size: 0.85rem; color: var(--text-muted);">Eredmények letöltése különböző formátumokban</p>
           </div>
         </div>
-        <button type="button" class="btn btn-secondary" onclick="closeModal('modal-live-export')" style="padding: 4px 8px;">✕</button>
+        <button type="button" class="btn btn-secondary" data-close-modal="modal-live-export" style="padding: 4px 8px;">✕</button>
       </div>
       <div style="display: flex; flex-direction: column; gap: 10px; padding: 16px 0;">
         <a id="live-export-html" href="#" class="admin-export-btn" target="_blank" style="display: flex; align-items: center; justify-content: space-between; padding: 12px 16px; background-color: #f8fafc; border: 1px solid #cbd5e1; border-radius: 8px; text-decoration: none; color: var(--text-main); font-weight: 600;">
@@ -1802,7 +1800,7 @@
         </a>
       </div>
       <div class="modal-footer" style="padding-top: 8px;">
-        <button type="button" class="btn btn-secondary" onclick="closeModal('modal-live-export')">Bezárás</button>
+        <button type="button" class="btn btn-secondary" data-close-modal="modal-live-export">Bezárás</button>
       </div>
     </div>
   </div>
@@ -1816,7 +1814,7 @@
             <h3 id="qd-modal-title" class="card-title">❓ 1. kérdés részletei</h3>
             <p id="qd-modal-subtitle" class="card-subtitle">Feleletválasztó (ABCD) • 1 pont</p>
           </div>
-          <button type="button" class="calm-modal-close-btn" onclick="closeModal('modal-question-detail')" title="Bezárás">
+          <button type="button" class="calm-modal-close-btn" data-close-modal="modal-question-detail" title="Bezárás">
             <span class="material-symbols-outlined">close</span>
           </button>
         </div>
@@ -1869,7 +1867,7 @@
       </div>
 
       <div class="modal-footer" style="margin-top: 18px;">
-        <button type="button" class="btn btn-secondary" onclick="closeModal('modal-question-detail')">Bezárás</button>
+        <button type="button" class="btn btn-secondary" data-close-modal="modal-question-detail">Bezárás</button>
       </div>
     </div>
   </div>
@@ -1887,7 +1885,7 @@
             <p class="card-subtitle" style="margin: 2px 0 0 0; font-size: 0.85rem; color: var(--text-muted);">Biztonsági mentés betöltése</p>
           </div>
         </div>
-        <button type="button" class="calm-modal-close-btn" onclick="closeModal('modal-confirm-restore')" title="Bezárás">
+        <button type="button" class="calm-modal-close-btn" data-close-modal="modal-confirm-restore" title="Bezárás">
           <span class="material-symbols-outlined">close</span>
         </button>
       </div>
@@ -1908,7 +1906,7 @@
       </div>
 
       <div class="modal-footer" style="display: flex; justify-content: flex-end; gap: 12px; margin-top: 16px;">
-        <button type="button" class="btn btn-secondary" onclick="closeModal('modal-confirm-restore')">Mégse</button>
+        <button type="button" class="btn btn-secondary" data-close-modal="modal-confirm-restore">Mégse</button>
         <button type="button" id="btn-execute-restore" class="btn" style="background-color: #dc2626; color: #ffffff; border: none; font-weight: 800;">
           <span class="material-symbols-outlined">restore</span>
           <span>Visszaállítás megerősítése</span>
@@ -1930,7 +1928,7 @@
             <p class="card-subtitle" style="margin: 2px 0 0 0; font-size: 0.85rem; color: var(--text-muted);">Gyári alapbeállítások</p>
           </div>
         </div>
-        <button type="button" class="calm-modal-close-btn" onclick="closeModal('modal-confirm-reset-settings')" title="Bezárás">
+        <button type="button" class="calm-modal-close-btn" data-close-modal="modal-confirm-reset-settings" title="Bezárás">
           <span class="material-symbols-outlined">close</span>
         </button>
       </div>
@@ -1949,7 +1947,7 @@
       </div>
 
       <div class="modal-footer" style="display: flex; justify-content: flex-end; gap: 12px; margin-top: 16px;">
-        <button type="button" class="btn btn-secondary" onclick="closeModal('modal-confirm-reset-settings')">Mégse</button>
+        <button type="button" class="btn btn-secondary" data-close-modal="modal-confirm-reset-settings">Mégse</button>
         <button type="button" id="btn-execute-reset-settings" class="btn btn-primary" style="font-weight: 800;">
           <span class="material-symbols-outlined">restart_alt</span>
           <span>Igen, visszaállítás</span>
@@ -1960,8 +1958,8 @@
 
   <!-- Szkriptek -->
   <script src="/socket.io/socket.io.js"></script>
-  <script src="/js/utils.js?v=1.37.24"></script>
-  <script src="/js/admin.js?v=1.37.24"></script>
+  <script src="/js/utils.js?v=1.37.28"></script>
+  <script src="/js/admin.js?v=1.37.28"></script>
 </body>
 </html>
 

@@ -906,7 +906,7 @@
       <th class="col-name">
         <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px;">
           <span>Tanuló neve</span>
-          <label class="matrix-anon-wrap" title="Anonim mód: nevek elrejtése / felfedése" onclick="event.stopPropagation();">
+          <label class="matrix-anon-wrap" title="Anonim mód: nevek elrejtése / felfedése">
             <span class="material-symbols-outlined">${isMatrixAnonymous ? 'visibility_off' : 'visibility'}</span>
             <span class="matrix-anon-label">Anonim</span>
             <input type="checkbox" id="matrix-anon-checkbox" class="matrix-anon-checkbox" ${isMatrixAnonymous ? 'checked' : ''}>
@@ -922,6 +922,11 @@
       <th class="col-focus">Fókusz</th>
       <th class="col-actions">Műveletek</th>
     `;
+
+    const anonWrap = matrixHeadRow.querySelector('.matrix-anon-wrap');
+    if (anonWrap) {
+      anonWrap.addEventListener('click', (e) => e.stopPropagation());
+    }
 
     const anonCheckbox = matrixHeadRow.querySelector('#matrix-anon-checkbox');
     if (anonCheckbox) {
@@ -6360,6 +6365,29 @@
       });
     }
   }
+
+  // Delegált modal-bezárás, toast-elrejtés és űrlap-submit védelem (inline handler kiváltása)
+  document.addEventListener('click', (e) => {
+    const closeBtn = e.target.closest('[data-close-modal]');
+    if (closeBtn) {
+      const modalId = closeBtn.getAttribute('data-close-modal');
+      if (modalId) closeModal(modalId);
+      return;
+    }
+    const dismissBtn = e.target.closest('[data-dismiss-target]');
+    if (dismissBtn) {
+      const targetId = dismissBtn.getAttribute('data-dismiss-target');
+      const targetEl = targetId ? document.getElementById(targetId) : null;
+      if (targetEl) targetEl.style.display = 'none';
+    }
+  });
+
+  ['form-login', 'form-quiz-editor', 'form-start-session'].forEach((formId) => {
+    const formEl = document.getElementById(formId);
+    if (formEl) {
+      formEl.addEventListener('submit', (e) => e.preventDefault());
+    }
+  });
 
   // Futtatás indításkor
   document.addEventListener('DOMContentLoaded', init);

@@ -453,16 +453,34 @@ async function extractZipSafe(zipFilePath, destDir) {
     '    break',
     '  } catch {',
     '    $lastErr = $_',
+    '    $isInvalidZip = $false',
+    '    $curEx = $_.Exception',
+    '    while ($null -ne $curEx) {',
+    '      if (($curEx -is [System.IO.InvalidDataException]) -or ($curEx -is [System.IO.EndOfStreamException])) { $isInvalidZip = $true; break }',
+    '      $curEx = $curEx.InnerException',
+    '    }',
+    '    if ($isInvalidZip) { throw "INVALID_ZIP: Serult vagy ervenytelen ZIP csomag!" }',
     '    if ($i -lt $delays.Length) { Start-Sleep -Milliseconds $delays[$i] }',
     '  }',
     '}',
     'if (-not $done) { throw $lastErr }'
   ].join('; ');
 
-  await execFileAsync('powershell', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', psScript], {
-    windowsHide: true,
-    maxBuffer: 10 * 1024 * 1024
-  });
+  try {
+    await execFileAsync('powershell', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', psScript], {
+      windowsHide: true,
+      maxBuffer: 10 * 1024 * 1024
+    });
+  } catch (psErr) {
+    const stderrText = String((psErr && psErr.stderr) || (psErr && psErr.message) || '');
+    if (stderrText.includes('INVALID_ZIP:')) {
+      throw Object.assign(new Error('Sérült vagy érvénytelen ZIP tesztcsomag!'), {
+        status: 400,
+        code: 'INVALID_PACKAGE_ZIP'
+      });
+    }
+    throw psErr;
+  }
 }
 
 /**

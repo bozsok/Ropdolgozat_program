@@ -4,6 +4,90 @@ Minden lényeges módosítás, hibajavítás és funkcióbővítés ebben a fáj
 
 ---
 
+## [1.37.28] – 2026-12-05
+
+### Inline eseménykezelők és inline szkriptek kiváltása mind a négy felületen (audit 5/4.4)
+
+A négy fő HTML-nézetben minden inline eseménykezelő (`onclick`, `onsubmit`) és inline `<script>` blokk külső JavaScript-kezelőkre került, előkészítve a későbbi, szigorú CSP-bevezetést.
+
+#### Módosítva (Changed)
+* **Nyomtatási sablon kiemelése külső szkriptbe és CSS-osztályokra ([`src/views/print-report.html`](./src/views/print-report.html), [`public/js/print-report.js`](./public/js/print-report.js), [`public/css/print.css`](./public/css/print.css)):**
+  - A nyomtatási nézet inline `<script>` blokkja és a két vezérlőgomb (`window.print`, `window.close`) átkerült az új `public/js/print-report.js` modulba (`addEventListener`).
+  - Az állapot- és hibaüzenetek 5 inline `style=` attribútuma a `print.css` `.print-status-msg` és `.print-status-error` osztályaira váltott (`!important` nélkül), így a nyomtatási sablon 0 inline handlert, 0 inline szkriptet és 0 inline stílust tartalmaz.
+* **Diákfelület űrlapkezelésének áthelyezése külső szkriptbe ([`public/student.html`](./public/student.html), [`public/js/student.js`](./public/js/student.js)):**
+  - A `form-teacher-login` és `quiz-entry-form` `onsubmit="return false;"` attribútumai eltávolításra kerültek; mindkét űrlap alapértelmezett beküldését a `student.js` `addEventListener('submit', ...)` kezelője akadályozza meg.
+* **Tanári adminisztrációs felület delegált eseménykezelése ([`public/admin.html`](./public/admin.html), [`public/js/admin.js`](./public/js/admin.js)):**
+  - Mind a 32 `onclick="closeModal('...')"` gomb deklaratív `data-close-modal="..."` attribútumra, a státuszüzenet bezáró gombja pedig `data-dismiss-target="settings-toast"` attribútumra váltott, egységes delegált `click` kezelővel az `admin.js`-ben.
+  - A 3 `onsubmit="return false;"` űrlap (`form-login`, `form-quiz-editor`, `form-start-session`) és a mátrix fejlécének dinamikus `onclick="event.stopPropagation();"` kezelője is külső `addEventListener`-re került.
+  - A négy fő nézetben (`print-report.html`, `projector.html`, `student.html`, `admin.html`) **0** inline eseményattribútum és **0** inline `<script>` maradt; az inline `<style>` blokkok és `style=` attribútumok kiváltása, valamint a CSP-fejléc élesítése külön ütemben történik.
+
+#### Ellenőrzés (Verified)
+* Mind a 14 integrációs és regressziós tesztsorozat hibátlanul lefutott (`npm test`).
+* Elkülönített Chrome-próbában betöltődött a diákoldal, az adminisztráció, a kivetítő és a nyomtatási oldal; működött az adminoldali modál- és státuszüzenet-bezárás, az űrlapok alapértelmezett beküldésének megakadályozása és a nyomtatási gombok eseménykezelése.
+
+---
+
+## [1.37.27] – 2026-12-05
+
+### Kvízképek fájlrendszeri kezelésének leválasztása (audit 5/4.3)
+
+A kvízekhez tartozó képfájlok ellenőrzése, másolása, rollbackje és takarítása kikerült a `src/db/quizRepo.js`-ből egy dedikált, adatbázis-függőség nélküli `src/services/imageStorage.js` modulba, a DB-tranzakciók és a fájlkezelés sorrendjének megőrzésével.
+
+#### Módosítva (Changed)
+* **Képkezelő szolgáltatásmodul létrehozása ([`src/services/imageStorage.js`](./src/services/imageStorage.js), [`src/db/quizRepo.js`](./src/db/quizRepo.js)):**
+  - Kiemelésre került a helyi képfájlok meglétének és olvashatóságának ellenőrzése (`validateLocalImagePathsExist`), a SHA-256 tartalom-alapú névütközés-védelemmel ellátott előkészítés és másolás (`stageLocalImageForQuiz`, `prepareQuestionsImagesForQuiz`), a sikertelen mentés utáni célfájl-visszatörlés (`unlinkCreatedFiles`), a duplikálási és egyesítési képmásolás (`copyQuizImageFiles`, `copyMergedQuizImageFiles`), valamint a forrás-, árva- és elavult ideiglenes képek törlése (`removeUnreferencedSourceFiles`, `removeOrphanQuizFiles`, `removeQuizDirIfEmpty`, `removeExpiredTempFiles`).
+  - A `quizRepo.js`-ben nem maradt közvetlen `fs.`, `crypto.` vagy `config.` hívás (`-398` sor); a nyilvános exportok (`cleanExpiredTempImages`, `cleanQuizOrphanImages`) változatlanok.
+* **Sikertelen mentés utáni képmegőrzési regressziós teszt ([`scratch/test_audit_fixes.js`](./scratch/test_audit_fixes.js)):**
+  - A 10. tesztszakasz igazolja, hogy elbukott `updateQuiz` mentés után a korábbi kép fizikailag és adatbázisban is sértetlen marad, az új célfájl visszatörlődik, a forrás ideiglenes fájl pedig megmarad és a temp-takarítóval kezelhető.
+
+---
+
+## [1.37.26] – 2026-12-05
+
+### API routerek szétbontása domain modulokra (audit 5/4.2)
+
+A monolitikus, ~2200 soros `src/routes/api.js` szétbontásra került hat áttekinthető domain routerre és egy közös segédmodulra, az URL-ek, middleware-ek, útvonalsorrend, jogosultságok és válaszformátumok változatlan megőrzésével.
+
+#### Módosítva (Changed)
+* **Domain alapú API routerek és tiszta belépési pont ([`src/routes/api.js`](./src/routes/api.js), [`src/routes/authRoutes.js`](./src/routes/authRoutes.js), [`src/routes/rosterRoutes.js`](./src/routes/rosterRoutes.js), [`src/routes/quizRoutes.js`](./src/routes/quizRoutes.js), [`src/routes/sessionRoutes.js`](./src/routes/sessionRoutes.js), [`src/routes/studentRoutes.js`](./src/routes/studentRoutes.js), [`src/routes/systemRoutes.js`](./src/routes/systemRoutes.js), [`src/routes/sessionHelpers.js`](./src/routes/sessionHelpers.js)):**
+  - `authRoutes.js`: tanári bejelentkezés, kijelentkezés és munkamenet-ellenőrzés (`/auth/*`).
+  - `rosterRoutes.js`: tantárgyak, osztályok és névsorok kezelése, KRÉTA `.xlsx` export és `.xlsx`/`.csv` import.
+  - `quizRoutes.js`: tesztek és mappák teljes adminisztrációja, sorrendezés (`/reorder` a `/:id` előtt megőrizve), egykérdéses mentés, duplikálás, egyesítés, tesztcsomag `.zip` export/import, Socrative PDF import és képfeltöltés.
+  - `sessionRoutes.js`: dolgozatok indítása, lezárása, törlése, Space Race rajt, tanári kérdésléptetés, élő és kivetítői mátrix, válaszfelülbírálás, gépváltás és résztvevő-visszaállítás.
+  - `studentRoutes.js`: diákbelépés, `session-data`, válaszbeküldés, Open Navigation piszkozatmentés, fókuszvesztés és beadás.
+  - `systemRoutes.js`: Excel/HTML/egyéni ZIP eredményexportok, rendszermentés és visszaállítás, diagnosztika és rendszerbeállítások.
+  - `sessionHelpers.js`: a `sessionRoutes` és `studentRoutes` által közösen használt `broadcastMatrixUpdate`, `scheduleMatrixUpdate` (közös debounce-térképpel) és `toUtcIsoTimestamp` segédfüggvények.
+  - `api.js`: 31 soros router-összeállító belépési pont a globális `Cache-Control: no-store` middleware-rel és az eredeti útvonalsorrend megőrzésével.
+
+* **Célzott router-regressziós tesztek ([`scratch/test_audit_fixes.js`](./scratch/test_audit_fixes.js)):**
+  - A 8. és 9. tesztszakasz ellenőrzi az áthelyezett végpontok elérhetőségét, a globális `no-store` fejlécet, a hitelesítetlen `401`-es védelmet, a `/reorder` → `/:id` útvonalsorrendet és a válaszformátumokat.
+
+---
+
+## [1.37.25] – 2026-12-05
+
+### Egységes, fail-closed `5xx` API-hibakezelés (audit 5/4.1)
+
+A helyi API-végpontok hibakezelése egységes, alapértelmezetten zárt (fail-closed) szerződésre állt át: váratlan szerveroldali vagy besorolatlan kivétel esetén a kliens belső hibaüzenet helyett általános üzenetet és kérésazonosítót kap, miközben az üzleti `4xx` válaszok változatlanok maradnak.
+
+#### Biztonság és hibakezelés (Security / Fixed)
+* **Közös API-hibakezelő modul és fail-closed besorolás ([`src/routes/httpError.js`](./src/routes/httpError.js), [`src/routes/api.js`](./src/routes/api.js)):**
+  - Új `src/routes/httpError.js` modul (`getRepoErrorHttpStatus`, `sendServerError`, `sendRepoError`), amely minden belső futásidejű hibát (`TypeError`, `ReferenceError`, `RangeError`, `SyntaxError`, `URIError`, `EvalError`) és minden explicit `4xx` státusz nélküli (jelöletlen) kivételt maszkolt `500`-as válaszra fordít.
+  - A szervernapló `[requestId]` előtaggal rögzíti a teljes hibarészletet, a kliens pedig általános magyar üzenetet (`error` mező megőrzésével) és az `X-Request-Id` fejléccel egyező `requestId` mezőt kap.
+  - A `src/routes/api.js` összes váratlan `5xx` és korábbi közvetlen `400`-as `catch` ága (beleértve a mappaátnevezést, a ZIP-exportot és a tanári léptetés `question-index` / `complete-questions` végpontjait) át lett vezetve a közös hibakezelőre; a `sendCheckedExportZip` mindkét hívása átadja a `req` objektumot.
+
+* **Üzleti `4xx` hibák explicit megjelölése az adattárakban és a csomagimportnál ([`src/db/quizRepo.js`](./src/db/quizRepo.js), [`src/db/sessionRepo.js`](./src/db/sessionRepo.js), [`src/db/settingsRepo.js`](./src/db/settingsRepo.js), [`src/services/quizTransfer.js`](./src/services/quizTransfer.js)):**
+  - Az ismert üzleti validációs és nem található hibák explicit `400`, `404` vagy `409` státuszjelölést kaptak, így a tanár és a diák továbbra is a megszokott magyar visszajelzéseket és hibakódokat kapja.
+  - A `quizTransfer.js` `extractZipSafe` függvénye a kicsomagolási határon felismeri a sérült vagy olvashatatlan ZIP-archívumot (`InvalidDataException` / `EndOfStreamException` az `InnerException` láncon), és explicit `400` (`INVALID_PACKAGE_ZIP`) klienshibára sorolja, míg a valódi fájlrendszer- és folyamathibák maszkolt `500`-at adnak.
+
+#### Karbantartás és tesztelés (Changed)
+* **Célzott `5xx`/`4xx` regressziós tesztek ([`scratch/test_audit_fixes.js`](./scratch/test_audit_fixes.js)):**
+  - A 7. tesztszakasz ellenőrzi az `/api/classes`, a ZIP-export, a mappasorrend (`TypeError` és jelöletlen `Error`), a mappaátnevezés, a `question-index` és a `complete-questions` maszkolt `500` + `requestId` válaszait, valamint az üzleti `4xx` és a sérült tesztcsomag-ZIP `400` (`INVALID_PACKAGE_ZIP`) viselkedését.
+* **Visszaállítási pillanatképek kizárása a verziókezelésből ([`.gitignore`](./.gitignore)):**
+  - A `data/_restore_snapshots/` könyvtár felkerült a `.gitignore` listára.
+
+---
+
 ## [1.37.24] – 2026-12-05
 
 ### Biztonsági és megbízhatósági keményítés (auditjavítások): visszavonható tanári munkamenet, kivetítővédelem, biztonságos ZIP-visszaállítás és azonos nevű tanulók támogatása
