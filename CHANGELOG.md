@@ -4,6 +4,48 @@ Minden lényeges módosítás, hibajavítás és funkcióbővítés ebben a fáj
 
 ---
 
+## [1.37.24] – 2026-12-05
+
+### Biztonsági és megbízhatósági keményítés (auditjavítások): visszavonható tanári munkamenet, kivetítővédelem, biztonságos ZIP-visszaállítás és azonos nevű tanulók támogatása
+
+A független kódaudit nyomán elvégzett biztonsági, adatintegritási, visszaállítási, tesztelési és offline frissítési javítások, visszafelé kompatibilis SQLite-sémafrissítéssel (`13700`).
+
+#### Biztonság (Security)
+* **Automatikus, tartós aláírókulcs (`data/.cookie_secret`), időzítésbiztos PIN-ellenőrzés és szerveroldali munkamenet-visszavonás ([`src/middleware/auth.js`](./src/middleware/auth.js), [`src/routes/api.js`](./src/routes/api.js), [`server.js`](./server.js), [`.gitignore`](./.gitignore)):**
+  - Ha nincs egyedi `COOKIE_SECRET` beállítva (vagy a régi gyári kulcs szerepel a szerver helyi `config.js` fájljában), az alkalmazás automatikusan létrehoz és megőriz egy 256 bites, kriptográfiailag véletlen kulcsot a gitből kizárt `data/.cookie_secret` fájlban. Sikertelen kulcsfájl-írás vagy -olvasás esetén nem vált csendben memóriabeli kulcsra, hanem egyértelmű hibával megáll.
+  - A tanári PIN összehasonlítása állandó idejű (`crypto.timingSafeEqual`), és a szerver induláskor konzolon figyelmeztet, ha még a gyári `admin123` jelszó aktív.
+  - A tanári munkamenetek kijelentkezéskor (`POST /api/auth/logout`) és lejáratkor szerveroldalon is azonnal visszavonódnak; a `GET /api/auth/check` hitelesítetlenül nem ad ki PIN-állapotot.
+
+* **Már nyitott tanári és kivetítői socketek azonnali kiléptetése kijelentkezéskor és lejáratkor, valamint szigorú socketbemenet-ellenőrzés ([`src/sockets/liveHandler.js`](./src/sockets/liveHandler.js), [`src/middleware/auth.js`](./src/middleware/auth.js)):**
+  - A védett `session_*_teacher` és `session_*_projector` szobák tagsága a tanári munkamenet-azonosítóhoz (`sid`) kötődik: kijelentkezéskor vagy lejáratkor a nyitott kapcsolatok azonnal kilépnek a védett szobákból, és `auth:revoked` értesítést kapnak.
+  - Minden socket-eseménykezelő előzetesen ellenőrzi a bejövő adatok típusát és mezőit, a sütidekódolás pedig védett `try/catch`-ben fut, így hibás kliensüzenet nem állíthatja le a szervert.
+
+* **Kivetítő (`/projector`) tanári jogosultsághoz kötése ([`server.js`](./server.js), [`src/routes/views.js`](./src/routes/views.js), [`src/routes/api.js`](./src/routes/api.js), [`src/sockets/liveHandler.js`](./src/sockets/liveHandler.js)):**
+  - A `/projector`, a `/projector.html`, a `GET /api/sessions/:id/projector-matrix` végpont és a `projector` socket-szoba csak érvényes tanári bejelentkezéssel érhető el (bejelentkezés nélkül a böngésző a `/admin` oldalra irányít át).
+
+#### Javítva (Fixed)
+* **Rendszermentés visszaállításának (`restore`) védelme és egységes, streamelt ZIP-ellenőrzése ([`src/services/backup.js`](./src/services/backup.js), [`src/routes/api.js`](./src/routes/api.js)):**
+  - Aktív, folyamatban lévő dolgozat mellett a visszaállítás `409 Conflict` hibával elutasításra kerül.
+  - A képtár (`data/uploads/quizzes`) visszaállításkor tisztán cserélődik, így a mentés után feltöltött későbbi képek nem maradnak bent.
+  - A vakon kibontó `tar -xf` ág megszűnt; az egységes, Windows Server 2016+ kompatibilis `.NET ZipArchive` ág **kibontás előtt** ellenőrzi a bejegyzések darabszámát, a zip-slip útvonalakat, a Unix symlink metaadatot (`.NET 4.7.2+` esetén; régebbi `.NET`-nél `WARN_NO_EXT_ATTR` figyelmeztetést továbbít a szervernaplóba) és a fejléc szerinti összméretet, **írás közben** pedig 64 KiB-os stream-másolással folyamatosan számolja a ténylegesen kiírt bájtokat.
+  - A gyermekfolyamat kilépési kódja és a HTTP-státusz szétválasztásra került: méretkorlát-túllépésnél `413`, biztonsági vagy csonkolt/sérült ZIP hibánál (`INVALID_ZIP:`) `400`, egyéb hibánál `500` válasz érkezik; a biztonsági hibák ellenőrzése literális (`IndexOf`, nem wildcardos `-like`).
+
+* **Azonos nevű tanulók párhuzamos részvétele évfolyamszintű dolgozatban ([`DATABASE_SCHEMA.sql`](./DATABASE_SCHEMA.sql), [`src/db/init.js`](./src/db/init.js), [`src/db/sessionRepo.js`](./src/db/sessionRepo.js)):**
+  - A `participants` tábla `UNIQUE(session_id, student_name)` megkötése automatikus migrációval `UNIQUE(session_id, student_id) WHERE student_id IS NOT NULL` részleges indexre váltott, a `joinSession` pedig névsoros tanulóknál `student_id` alapján keres. Különböző osztályú névrokonok (pl. `7.a` és `7.b`) ütközés nélkül írhatnak közös dolgozatot, és utólagos névsortörlésnél (`ON DELETE SET NULL`) sem keletkezik egyediségi hiba.
+
+#### Módosítva (Changed)
+* **Offline szerverfrissítő függőség-változás figyelmeztetése ([`src/scripts/update_server.ps1`](./src/scripts/update_server.ps1)):**
+  - A frissítő összeveti a korábbi és az új `package-lock.json` SHA-256 lenyomatát, és egyértelmű figyelmeztetést ír ki, ha a `node_modules` mappa átmásolása is szükséges.
+
+* **Teljes körű, 14 fájlos integrációs és regressziós tesztcsomag ([`scratch/run_all_tests.js`](./scratch/run_all_tests.js), [`scratch/test_audit_fixes.js`](./scratch/test_audit_fixes.js), [`scratch/test_report09_fixes.js`](./scratch/test_report09_fixes.js), [`scratch/test_report11_fixes.js`](./scratch/test_report11_fixes.js), [`scratch/test_report14_fixes.js`](./scratch/test_report14_fixes.js), [`scratch/test_diagnostics.js`](./scratch/test_diagnostics.js)):**
+  - Mind az 5 korábban különálló tesztfájl és az új, a jelen kiadás minden javítását tételesen ellenőrző `scratch/test_audit_fixes.js` bekerült az `npm test` futtatóba.
+
+#### Eltávolítva (Removed)
+* **Használaton kívüli gyökér favicon eltávolítása (`public/favicon.ico`):**
+  - A nem használt, elavult tartalmú `public/favicon.ico` törölve lett; minden felület továbbra is a `public/img/favicon.png` ikont használja.
+
+---
+
 ## [1.37.23] – 2026-12-02
 
 ### Importálási folyamatjelzés és előzetes validáció, SHORT kis-/nagybetű-érzékenység, aktív dolgozat törlésvédelme és export-finomítások

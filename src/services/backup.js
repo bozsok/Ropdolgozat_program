@@ -1,6 +1,6 @@
 const fs = require('fs');
 const path = require('path');
-const { execFileSync } = require('child_process');
+const { spawnSync } = require('child_process');
 const Database = require('better-sqlite3');
 const archiver = require('archiver');
 const db = require('../db/init');
@@ -77,6 +77,44 @@ function copyRecursiveSync(src, dest) {
   }
 }
 
+const MAX_RESTORE_ENTRIES = 20000;
+const MAX_RESTORE_BYTES = 1024 * 1024 * 1024; // 1 GiB
+
+function getMaxRestoreBytes() {
+  const override = Number(process.env.RESTORE_MAX_BYTES);
+  return Number.isFinite(override) && override > 0 ? Math.floor(override) : MAX_RESTORE_BYTES;
+}
+
+/**
+ * Kicsomagolt könyvtárfa méret-, darabszám- és symlink-ellenőrzése (védelmi másodvonal)
+ */
+function validateExtractedTree(rootDir, maxBytes = getMaxRestoreBytes()) {
+  const state = { files: 0, totalBytes: 0 };
+  const walk = (dir) => {
+    const entries = fs.readdirSync(dir, { withFileTypes: true });
+    for (const entry of entries) {
+      const fullPath = path.join(dir, entry.name);
+      if (entry.isSymbolicLink()) {
+        throw new Error(`A mentésfájl nem megengedett szimbolikus hivatkozást tartalmaz: ${entry.name}`);
+      }
+      if (entry.isDirectory()) {
+        walk(fullPath);
+      } else if (entry.isFile()) {
+        state.files += 1;
+        if (state.files > MAX_RESTORE_ENTRIES) {
+          throw new Error(`A mentésfájl túl sok állományt tartalmaz (maximum ${MAX_RESTORE_ENTRIES} engedélyezett)!`);
+        }
+        const stat = fs.statSync(fullPath);
+        state.totalBytes += stat.size;
+        if (state.totalBytes > maxBytes) {
+          throw new Error('A mentésfájl kicsomagolt mérete meghaladja a megengedett korlátot!');
+        }
+      }
+    }
+  };
+  walk(rootDir);
+}
+
 /**
  * Biztonsági mentés visszaállítása (.zip vagy .okoskodobackup)
  */
@@ -85,50 +123,147 @@ function restoreSystemBackup(zipFilePath) {
     throw new Error('A megadott mentésfájl nem található!');
   }
 
+  // 0. Aktív, folyamatban lévő dolgozat melletti visszaállítás szigorú tiltása
+  const activeSessionRow = db.prepare("SELECT COUNT(*) AS cnt FROM sessions WHERE status = 'ACTIVE'").get();
+  if (activeSessionRow && activeSessionRow.cnt > 0) {
+    const activeErr = new Error('Aktív, folyamatban lévő dolgozat mellett nem állítható vissza a rendszermentés! Előbb zárd le az aktív dolgozatokat.');
+    activeErr.status = 409;
+    throw activeErr;
+  }
+
+  const maxBytes = getMaxRestoreBytes();
   const tempExtractDir = path.join(path.dirname(config.dbPath), `temp_restore_${Date.now()}`);
   fs.mkdirSync(tempExtractDir, { recursive: true });
 
   try {
-    // 1. Kicsomagolás (beépített bsdtar vagy fájlmegosztás-tűrő .NET ZipArchive PowerShell fallback - Windows Server 2016 kompatibilis!)
-    try {
-      execFileSync('tar', ['-xf', zipFilePath, '-C', tempExtractDir], { stdio: 'pipe', windowsHide: true });
-    } catch {
-      const safeZip = String(zipFilePath).replace(/'/g, "''");
-      const safeDest = String(tempExtractDir).replace(/'/g, "''");
-      const psScript = [
-        'Add-Type -AssemblyName System.IO.Compression',
-        'Add-Type -AssemblyName System.IO.Compression.FileSystem',
-        `$src = '${safeZip}'`,
-        `$dst = '${safeDest}'`,
-        '$delays = @(150, 300, 500, 800, 1200)',
-        '$done = $false',
-        '$lastErr = $null',
-        'for ($i = 0; $i -le $delays.Length; $i++) {',
-        '  try {',
-        '    if (Test-Path -LiteralPath $dst) { Remove-Item -LiteralPath $dst -Recurse -Force }',
-        '    New-Item -ItemType Directory -Path $dst -Force | Out-Null',
-        '    $share = [System.IO.FileShare]::ReadWrite -bor [System.IO.FileShare]::Delete',
-        '    $fs = [System.IO.File]::Open($src, [System.IO.FileMode]::Open, [System.IO.FileAccess]::Read, $share)',
-        '    try {',
-        '      $za = New-Object System.IO.Compression.ZipArchive($fs, [System.IO.Compression.ZipArchiveMode]::Read)',
-        '      try {',
-        '        [System.IO.Compression.ZipFileExtensions]::ExtractToDirectory($za, $dst)',
-        '      } finally { $za.Dispose() }',
-        '    } finally { $fs.Dispose() }',
-        '    $done = $true',
-        '    break',
-        '  } catch {',
-        '    $lastErr = $_',
-        '    if ($i -lt $delays.Length) { Start-Sleep -Milliseconds $delays[$i] }',
-        '  }',
-        '}',
-        'if (-not $done) { throw $lastErr }'
-      ].join('; ');
-      execFileSync('powershell', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', psScript], {
-        stdio: 'pipe',
-        windowsHide: true
-      });
+    // 1. Egységes, kibontás előtti és írás közbeni ellenőrzéssel védett ZIP kicsomagolás
+    // (.NET ZipArchive: Windows Server 2016+ kompatibilis, fájlmegosztás-tűrő, streamelt bájtszámlálással)
+    const safeZip = String(zipFilePath).replace(/'/g, "''");
+    const safeDest = String(tempExtractDir).replace(/'/g, "''");
+    const psScript = [
+      'Add-Type -AssemblyName System.IO.Compression',
+      'Add-Type -AssemblyName System.IO.Compression.FileSystem',
+      `$src = '${safeZip}'`,
+      `$dst = [System.IO.Path]::GetFullPath('${safeDest}')`,
+      '$dstPrefix = $dst.TrimEnd("\\") + "\\"',
+      `$maxEntries = ${MAX_RESTORE_ENTRIES}`,
+      `$maxBytes = [int64]${maxBytes}`,
+      '$delays = @(150, 300, 500, 800, 1200)',
+      '$done = $false',
+      '$lastErr = $null',
+      '$warnedNoExtAttr = $false',
+      'for ($i = 0; $i -le $delays.Length; $i++) {',
+      '  try {',
+      '    if (Test-Path -LiteralPath $dst) { Remove-Item -LiteralPath $dst -Recurse -Force }',
+      '    New-Item -ItemType Directory -Path $dst -Force | Out-Null',
+      '    $share = [System.IO.FileShare]::ReadWrite -bor [System.IO.FileShare]::Delete',
+      '    $fs = [System.IO.File]::Open($src, [System.IO.FileMode]::Open, [System.IO.FileAccess]::Read, $share)',
+      '    try {',
+      '      $za = New-Object System.IO.Compression.ZipArchive($fs, [System.IO.Compression.ZipArchiveMode]::Read)',
+      '      try {',
+      '        if ($za.Entries.Count -gt $maxEntries) { throw "SECURITY_ERROR: A mentesfajl tul sok allomanyt tartalmaz!" }',
+      '        [int64]$declaredTotal = 0',
+      '        $validatedEntries = New-Object System.Collections.ArrayList',
+      '        foreach ($entry in $za.Entries) {',
+      '          $rawName = [string]$entry.FullName',
+      '          $norm = $rawName.Replace("\\", "/")',
+      '          if ($norm.StartsWith("/") -or ($norm -match "^[a-zA-Z]:")) { throw ("SECURITY_ERROR: Ervenytelen abszolut utvonal a mentesfajlban: " + $rawName) }',
+      '          if (($norm -split "/") -contains "..") { throw ("SECURITY_ERROR: Ervenytelen utvonal a mentesfajlban: " + $rawName) }',
+      '          $extProp = $entry.PSObject.Properties["ExternalAttributes"]',
+      '          if ($null -ne $extProp) {',
+      '            $unixMode = ([int64]$extProp.Value -shr 16) -band 0xF000',
+      '            if ($unixMode -eq 0xA000) { throw ("SECURITY_ERROR: A mentesfajl nem megengedett szimbolikus hivatkozast tartalmaz: " + $rawName) }',
+      '          } elseif (-not $warnedNoExtAttr) {',
+      '            $warnedNoExtAttr = $true',
+      '            [Console]::Error.WriteLine("WARN_NO_EXT_ATTR: .NET ExternalAttributes nem elerheto (frissits .NET Framework 4.7.2+ verziora).")',
+      '          }',
+      '          $target = [System.IO.Path]::GetFullPath((Join-Path $dst $rawName))',
+      '          if (-not $target.StartsWith($dstPrefix, [System.StringComparison]::OrdinalIgnoreCase)) { throw ("SECURITY_ERROR: Ervenytelen utvonal a mentesfajlban: " + $rawName) }',
+      '          $declaredTotal += [int64]$entry.Length',
+      '          if ($declaredTotal -gt $maxBytes) { throw "SECURITY_SIZE_LIMIT: A mentesfajl kicsomagolt merete meghaladja a megengedett korlatot!" }',
+      '          [void]$validatedEntries.Add(@{ Entry = $entry; Target = $target; RawName = $rawName })',
+      '        }',
+      '        [byte[]]$buf = New-Object byte[] 65536',
+      '        [int64]$writtenBytes = 0',
+      '        foreach ($item in $validatedEntries) {',
+      '          $entry = $item.Entry',
+      '          $target = $item.Target',
+      '          $rawName = $item.RawName',
+      '          if ($rawName.EndsWith("/") -or $rawName.EndsWith("\\")) {',
+      '            New-Item -ItemType Directory -Path $target -Force | Out-Null',
+      '          } else {',
+      '            $parent = [System.IO.Path]::GetDirectoryName($target)',
+      '            if ($parent -and -not (Test-Path -LiteralPath $parent)) { New-Item -ItemType Directory -Path $parent -Force | Out-Null }',
+      '            $inStream = $entry.Open()',
+      '            try {',
+      '              $outStream = [System.IO.File]::Create($target)',
+      '              try {',
+      '                while (($read = $inStream.Read($buf, 0, $buf.Length)) -gt 0) {',
+      '                  $writtenBytes += [int64]$read',
+      '                  if ($writtenBytes -gt $maxBytes) { throw "SECURITY_SIZE_LIMIT: A mentesfajl kicsomagolasa kozben tullepte a megengedett meretkorlatot!" }',
+      '                  $outStream.Write($buf, 0, $read)',
+      '                }',
+      '              } finally { $outStream.Dispose() }',
+      '            } finally { $inStream.Dispose() }',
+      '          }',
+      '        }',
+      '      } finally { $za.Dispose() }',
+      '    } finally { $fs.Dispose() }',
+      '    $done = $true',
+      '    break',
+      '  } catch {',
+      '    $lastErr = $_',
+      '    $msg = [string]$_.Exception.Message',
+      '    $isSecurityErr = ($msg.IndexOf("SECURITY_ERROR:", [System.StringComparison]::Ordinal) -ge 0) -or ($msg.IndexOf("SECURITY_SIZE_LIMIT:", [System.StringComparison]::Ordinal) -ge 0)',
+      '    $isInvalidZip = $false',
+      '    $curEx = $_.Exception',
+      '    while ($null -ne $curEx) {',
+      '      if (($curEx -is [System.IO.InvalidDataException]) -or ($curEx -is [System.IO.EndOfStreamException])) { $isInvalidZip = $true; break }',
+      '      $curEx = $curEx.InnerException',
+      '    }',
+      '    if ($isSecurityErr) { throw $lastErr }',
+      '    if ($isInvalidZip) { throw "INVALID_ZIP: Serult vagy csonkolt ZIP mentesfajl!" }',
+      '    if ($i -lt $delays.Length) { Start-Sleep -Milliseconds $delays[$i] }',
+      '  }',
+      '}',
+      'if (-not $done) { throw $lastErr }'
+    ].join('; ');
+    const psResult = spawnSync('powershell', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', psScript], {
+      encoding: 'utf8',
+      windowsHide: true
+    });
+
+    const stderrText = String(psResult.stderr || '');
+    for (const line of stderrText.split(/\r?\n/)) {
+      const trimmed = line.trim();
+      if (trimmed.startsWith('WARN_NO_EXT_ATTR:')) {
+        console.warn('[Backup]', trimmed);
+      }
     }
+
+    if (psResult.error || psResult.status !== 0) {
+      const combinedErr = stderrText || String(psResult.stdout || '') || String(psResult.error && psResult.error.message ? psResult.error.message : '');
+      if (combinedErr.includes('SECURITY_SIZE_LIMIT:')) {
+        const sizeErr = new Error('A mentésfájl kicsomagolt mérete meghaladja a megengedett korlátot!');
+        sizeErr.statusCode = 413;
+        throw sizeErr;
+      }
+      if (combinedErr.includes('SECURITY_ERROR:')) {
+        const secErr = new Error('Érvénytelen vagy nem biztonságos mentésfájl (tiltott útvonal, szimbolikus hivatkozás vagy túl sok állomány)!');
+        secErr.statusCode = 400;
+        throw secErr;
+      }
+      if (combinedErr.includes('INVALID_ZIP:')) {
+        const badZipErr = new Error('Sérült vagy érvénytelen ZIP mentésfájl!');
+        badZipErr.statusCode = 400;
+        throw badZipErr;
+      }
+      const extractErr = new Error('A mentésfájl kicsomagolása sikertelen!');
+      extractErr.statusCode = 500;
+      throw extractErr;
+    }
+
+    validateExtractedTree(tempExtractDir, maxBytes);
 
     // 2. ropdolgozat.db felderítése a kicsomagolt állományban
     let extractedDbPath = path.join(tempExtractDir, 'data', 'ropdolgozat.db');
@@ -269,13 +404,17 @@ function restoreSystemBackup(zipFilePath) {
       if (fs.existsSync(walPath)) fs.unlinkSync(walPath);
       if (fs.existsSync(shmPath)) fs.unlinkSync(shmPath);
 
-      // 8. Feltöltött képek visszaállítása
+      // 8. Feltöltött képek tiszta visszaállítása (a mentés utáni későbbi képek eltávolításával)
       let extractedUploads = path.join(tempExtractDir, 'data', 'uploads');
       if (!fs.existsSync(extractedUploads)) {
         extractedUploads = path.join(tempExtractDir, 'uploads');
       }
+      const liveQuizzesUploadsDir = path.join(config.uploadsDir, 'quizzes');
+      if (fs.existsSync(liveQuizzesUploadsDir)) {
+        fs.rmSync(liveQuizzesUploadsDir, { recursive: true, force: true });
+      }
+      fs.mkdirSync(config.uploadsDir, { recursive: true });
       if (fs.existsSync(extractedUploads)) {
-        fs.mkdirSync(config.uploadsDir, { recursive: true });
         copyRecursiveSync(extractedUploads, config.uploadsDir);
       }
 

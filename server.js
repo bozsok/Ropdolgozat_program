@@ -7,6 +7,7 @@ const cookieParser = require('cookie-parser');
 const { Server } = require('socket.io');
 
 const config = require('./config');
+const auth = require('./src/middleware/auth');
 const apiRoutes = require('./src/routes/api');
 const viewRoutes = require('./src/routes/views');
 const initLiveHandler = require('./src/sockets/liveHandler');
@@ -170,14 +171,18 @@ app.use('/api/student/diagnostics/events', (err, req, res, next) => {
 });
 
 // 3. Globális middleware-ek a normál útvonalakhoz
-app.use(cookieParser(config.cookieSecret));
+app.use(cookieParser(auth.getEffectiveCookieSecret()));
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 
-// Közvetlen print-report.html elérés átirányítása a védett /print végpontra (Report 14 / 13. pont)
+// Közvetlen print-report.html és projector.html elérés átirányítása a védett végpontokra
 app.get('/print-report.html', (req, res) => {
   const queryStr = req.url.includes('?') ? req.url.substring(req.url.indexOf('?')) : '';
   res.redirect('/print' + queryStr);
+});
+app.get('/projector.html', (req, res) => {
+  const queryStr = req.url.includes('?') ? req.url.substring(req.url.indexOf('?')) : '';
+  res.redirect('/projector' + queryStr);
 });
 
 // Statikus fájlok kiszolgálása (Offline frontend és feltöltött képek, LAN cache beállításokkal)
@@ -275,6 +280,11 @@ function startServer(options = {}) {
         console.log('----------------------------------------------------------------');
         console.log(`  Tanári vezérlőpult:         http://localhost:${actualPort}/admin`);
         console.log(`  Kivetítő monitor:           http://localhost:${actualPort}/projector`);
+        if (auth.isDefaultAdminPin()) {
+          console.log('----------------------------------------------------------------');
+          console.log('  [BIZTONSÁGI FIGYELMEZTETÉS] Alapértelmezett tanári PIN aktív!');
+          console.log('  Állíts be egyedi ADMIN_PIN értéket a start_server.bat fájlban!');
+        }
         console.log('================================================================');
       }
 

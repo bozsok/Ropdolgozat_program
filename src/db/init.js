@@ -153,9 +153,12 @@ function migrateDatabase(targetDb = currentDb) {
   const txSafeSchemaSql = schemaSql.replace(/^\s*PRAGMA\s+[^;]+;\s*$/gim, '');
 
   // Előre felmérjük, szükséges-e idegen kulcs kikapcsolása táblacseréhez (PRAGMA foreign_keys csak tranzakción KÍVÜL váltható!)
-  const partTablePre = targetDb.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='participants'").get();
+  const partTablePre = targetDb.prepare("SELECT name, sql FROM sqlite_master WHERE type='table' AND name='participants'").get();
   const needsParticipantsRebuild = Boolean(
-    partTablePre && targetDb.prepare('PRAGMA table_info(participants)').all().some(c => c.name === 'student_id' && c.notnull === 1)
+    partTablePre && (
+      targetDb.prepare('PRAGMA table_info(participants)').all().some(c => c.name === 'student_id' && c.notnull === 1) ||
+      (partTablePre.sql && /UNIQUE\s*\(\s*session_id\s*,\s*student_name\s*\)/i.test(partTablePre.sql))
+    )
   );
   const sessionsDefPre = targetDb.prepare("SELECT sql FROM sqlite_master WHERE type='table' AND name='sessions'").get();
   const needsSessionsRebuild = Boolean(sessionsDefPre && sessionsDefPre.sql && !sessionsDefPre.sql.includes('OPEN_NAVIGATION'));
@@ -291,7 +294,6 @@ function migrateDatabase(targetDb = currentDb) {
                 finished_at DATETIME DEFAULT NULL,
                 FOREIGN KEY (session_id) REFERENCES sessions(id) ON DELETE CASCADE,
                 FOREIGN KEY (student_id) REFERENCES students(id) ON DELETE SET NULL,
-                UNIQUE(session_id, student_name),
                 UNIQUE(id, session_id)
             );
 
@@ -312,6 +314,7 @@ function migrateDatabase(targetDb = currentDb) {
             CREATE INDEX IF NOT EXISTS idx_participants_session ON participants(session_id);
             CREATE UNIQUE INDEX IF NOT EXISTS idx_participants_token ON participants(session_token);
             CREATE UNIQUE INDEX IF NOT EXISTS idx_participants_id_session ON participants(id, session_id);
+            CREATE UNIQUE INDEX IF NOT EXISTS idx_participants_session_student ON participants(session_id, student_id) WHERE student_id IS NOT NULL;
           `);
 
           restoreSequenceVal('participants', minPartSeq);
@@ -468,7 +471,7 @@ function migrateDatabase(targetDb = currentDb) {
       const requiredObjects = [
         'table:subjects', 'table:students', 'table:quizzes', 'table:questions',
         'table:sessions', 'table:participants', 'table:answers', 'table:answer_drafts', 'table:system_settings',
-        'index:idx_active_session_channel', 'index:idx_participants_id_session',
+        'index:idx_active_session_channel', 'index:idx_participants_id_session', 'index:idx_participants_session_student',
         'index:idx_answer_drafts_session', 'index:idx_answer_drafts_participant',
         'trigger:trg_prevent_finished_participant_update',
         'trigger:trg_prevent_finished_session_update',

@@ -853,6 +853,9 @@ console.log('✓ A logikailag törölt sablon újbóli elindítását a rendszer
 
 // 24. TESZT: Restore után az SQLite pontozási trigger azonnal frissül, és sablon pontcsökkentés mellett is ment (Report 18 / 1. pont & Report 19 / 2. tétel)
 console.log('\n--- 24. TESZT: Restore után a pontozási trigger frissül és sabloncsökkentés mellett is ment (Report 18 / 1. pont & Report 19 / 2. tétel) ---');
+for (const act of sessionRepo.getActiveSessions()) {
+  sessionRepo.finishSession(act.id);
+}
 const restoreQuiz = quizRepo.createQuiz({
   subject_id: 1,
   title: 'Restore Trigger Teszt Kvíz',
@@ -927,6 +930,9 @@ console.log('✓ Visszaállítás után a mentésből érkezett régi trigger au
 
 // 25. TESZT: Restore rollback példány megőrzése és felülírás-védelme (Report 18 / 2. pont)
 console.log('\n--- 25. TESZT: Restore rollback másolatok megőrzése és felülírás-védelme (Report 18 / 2. pont) ---');
+for (const act of sessionRepo.getActiveSessions()) {
+  sessionRepo.finishSession(act.id);
+}
 const snapshotsBaseDir = path.join(path.dirname(config.dbPath), '_restore_snapshots');
 const preservedOpDir = path.join(snapshotsBaseDir, 'restore_op_preserved_test');
 fs.mkdirSync(preservedOpDir, { recursive: true });
@@ -1356,6 +1362,9 @@ await new Promise((resolve, reject) => {
   legacySchemaArchive.finalize();
 });
 
+for (const act of sessionRepo.getActiveSessions()) {
+  sessionRepo.finishSession(act.id);
+}
 const legacyRestoreResult = await backup.restoreSystemBackup(legacySchemaZipPath);
 assert.strictEqual(legacyRestoreResult.success, true, 'A hiányos időbélyegű régi mentés visszaállítása elhasalt!');
 

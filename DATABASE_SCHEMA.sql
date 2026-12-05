@@ -141,13 +141,13 @@ CREATE TABLE IF NOT EXISTS participants (
     finished_at DATETIME DEFAULT NULL,
     FOREIGN KEY (session_id) REFERENCES sessions(id) ON DELETE CASCADE,
     FOREIGN KEY (student_id) REFERENCES students(id) ON DELETE SET NULL,
-    UNIQUE(session_id, student_name),
     UNIQUE(id, session_id)                      -- Összetett idegen kulcs támogatása az answers táblához
 );
 
 CREATE INDEX IF NOT EXISTS idx_participants_session ON participants(session_id);
 CREATE UNIQUE INDEX IF NOT EXISTS idx_participants_token ON participants(session_token);
 CREATE UNIQUE INDEX IF NOT EXISTS idx_participants_id_session ON participants(id, session_id);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_participants_session_student ON participants(session_id, student_id) WHERE student_id IS NOT NULL;
 
 -- ----------------------------------------------------------------------------
 -- 7. TÁBLA: answers (A diákok által beküldött egyedi válaszok)

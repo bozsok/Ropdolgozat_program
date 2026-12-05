@@ -419,10 +419,17 @@ function joinSession({ session_id, student_id, student_name, pc_number = null, t
   if (session.status !== 'ACTIVE') throw new Error('Ez a dolgozat már lezárult, nem lehet csatlakozni!');
 
   // Ellenőrizzük, szerepel-e már a tanuló ebben a dolgozatban (Recovery)
-  const existingParticipant = db.prepare(`
-    SELECT * FROM participants
-    WHERE session_id = ? AND (student_id = ? OR student_name = ?)
-  `).get(session_id, student_id, student_name);
+  // Névsoros tanulónál szigorúan student_id alapján keresünk, így különböző osztályú azonos nevű tanulók nem ütköznek.
+  const hasStudentId = student_id !== null && student_id !== undefined;
+  const existingParticipant = hasStudentId
+    ? db.prepare(`
+        SELECT * FROM participants
+        WHERE session_id = ? AND student_id = ?
+      `).get(session_id, student_id)
+    : db.prepare(`
+        SELECT * FROM participants
+        WHERE session_id = ? AND student_id IS NULL AND student_name = ?
+      `).get(session_id, student_name);
 
   if (existingParticipant) {
     // 1. Eset: A tanár engedélyezte a gépváltást (Report 12 & Report 13 - korábbi válaszok megtartásával és opcionális célgép-követeléssel!)

@@ -15,8 +15,8 @@ router.get('/admin', (req, res) => {
   res.sendFile(path.join(config.publicDir, 'admin.html'));
 });
 
-// Tanári másodlagos kivetítő monitor
-router.get('/projector', (req, res) => {
+// Tanári másodlagos kivetítő monitor (PIN védelem)
+router.get('/projector', requireAdminAuth, (req, res) => {
   res.sendFile(path.join(config.publicDir, 'projector.html'));
 });
 

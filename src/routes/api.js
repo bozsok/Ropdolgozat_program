@@ -12,7 +12,8 @@ const {
   logoutAdmin,
   checkLoginRateLimit,
   recordFailedLogin,
-  recordSuccessfulLogin
+  recordSuccessfulLogin,
+  isDefaultAdminPin
 } = require('../middleware/auth');
 const rosterRepo = require('../db/rosterRepo');
 const quizRepo = require('../db/quizRepo');
@@ -111,13 +112,18 @@ router.post('/auth/login', (req, res) => {
 });
 
 router.post('/auth/logout', (req, res) => {
-  logoutAdmin(res);
+  const token = req.cookies ? req.cookies[config.cookieName] : null;
+  logoutAdmin(res, token);
   res.json({ success: true, message: 'Sikeres kijelentkezés!' });
 });
 
 router.get('/auth/check', (req, res) => {
   const token = req.cookies ? req.cookies[config.cookieName] : null;
-  res.json({ isAuthenticated: isValidToken(token) });
+  const isAuthenticated = isValidToken(token);
+  if (isAuthenticated) {
+    return res.json({ isAuthenticated: true, isDefaultPin: isDefaultAdminPin() });
+  }
+  res.json({ isAuthenticated: false });
 });
 
 /* ==========================================================================
@@ -1045,8 +1051,8 @@ router.post('/admin/sessions/:id/complete-questions', requireAdminAuth, (req, re
   }
 });
 
-// Kivetítő anonimizált és kulcsmentes adatainak lekérése (Report 15 / 1. fejezet)
-router.get('/sessions/:id/projector-matrix', (req, res) => {
+// Kivetítő anonimizált és kulcsmentes adatainak lekérése (tanári jogosultsághoz kötve)
+router.get('/sessions/:id/projector-matrix', requireAdminAuth, (req, res) => {
   try {
     const projectorData = sessionRepo.getProjectorData(req.params.id);
     if (!projectorData) return res.status(404).json({ error: 'A dolgozat nem található!' });
@@ -2188,7 +2194,9 @@ router.post('/admin/restore', requireAdminAuth, uploadBackup.single('backupFile'
     try {
       if (fs.existsSync(uploadedPath)) fs.unlinkSync(uploadedPath);
     } catch {}
-    res.status(500).json({ error: err.message });
+    const rawStatus = Number.isInteger(err && err.statusCode) ? err.statusCode : (err && err.status);
+    const httpStatus = (Number.isInteger(rawStatus) && rawStatus >= 400 && rawStatus <= 599) ? rawStatus : 500;
+    res.status(httpStatus).json({ error: err.message });
   }
 });
 

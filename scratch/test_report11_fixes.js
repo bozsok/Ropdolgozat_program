@@ -73,17 +73,29 @@ try {
   console.log(`✓ SIKER: Az adatbázis CHECK feltétele elutasította a nulla pontos PARTIAL értékelést: "${err.message}"`);
 }
 
-console.log('\n--- 2. TESZT: Kérdés maximális pontszámát (2.0p) meghaladó pontszám (5.0p) beszúrásának tiltása ---');
+console.log('\n--- 2. TESZT: Örökölt (pillanatkép nélküli) dolgozatnál DB-trigger védi a pontmaximumot (2.0p -> 5.0p) ---');
+const legacySessionRes = db.prepare(`
+  INSERT INTO sessions (subject_id, grade_level, quiz_id, class_name, mode, status, time_limit_min, quiz_snapshot_json)
+  VALUES (2, '9', ?, '9.a', 'STUDENT_PACED', 'ACTIVE', 15, NULL)
+`).run(quizId);
+const legacySessionId = legacySessionRes.lastInsertRowid;
+const legacyPartRes = db.prepare(`
+  INSERT INTO participants (session_id, student_id, student_name, pc_number, session_token)
+  VALUES (?, ?, 'Kovács Ágnes', 12, 'legacy-r11-token')
+`).run(legacySessionId, studentId);
+const legacyParticipantId = legacyPartRes.lastInsertRowid;
+
 try {
   db.prepare(`
     INSERT INTO answers (session_id, participant_id, question_id, submitted_answer, eval_status, is_correct, points_earned, original_points_earned)
     VALUES (?, ?, ?, 'A', 'CORRECT', 1, 5.0, 5.0)
-  `).run(sessionId, participantId, questionId);
+  `).run(legacySessionId, legacyParticipantId, questionId);
   console.error('❌ HIBA: Sikerült a maximális pontszámot meghaladó értéket beszúrni!');
   process.exit(1);
 } catch (err) {
   console.log(`✓ SIKER: A trg_validate_answer_points_limit trigger megvédte a pontmaximumot: "${err.message}"`);
 }
+sessionRepo.finishSession(legacySessionId);
 
 // Szabályos válasz beküldése a submitAnswer-rel (2.0 pont)
 const sub = sessionRepo.submitAnswer({
@@ -94,15 +106,13 @@ const sub = sessionRepo.submitAnswer({
 });
 console.log(`✓ Szabályos válasz rögzítve: pont = ${sub.answer.points_earned}p`);
 
-console.log('\n--- 3. TESZT: Maximális pontszám túllépésének tiltása felülbíráláskor (UPDATE) ---');
+console.log('\n--- 3. TESZT: Pillanatképes dolgozatnál alkalmazásszintű (overrideAnswer) védelem a túlpontozás ellen ---');
 try {
-  db.prepare(`
-    UPDATE answers SET points_earned = 10.0 WHERE id = ?
-  `).run(sub.answer.id);
+  sessionRepo.overrideAnswer(sub.answer.id, 'CORRECT', 10.0);
   console.error('❌ HIBA: Sikerült átírni a pontszámot a maximum fölé!');
   process.exit(1);
 } catch (err) {
-  console.log(`✓ SIKER: A trg_validate_answer_points_limit_update trigger tiltotta a túlpontozást: "${err.message}"`);
+  console.log(`✓ SIKER: Az overrideAnswer elutasította a túlpontozást: "${err.message}"`);
 }
 
 console.log('\n--- 4. TESZT: OWASP Tokenbiztonság (Másik böngésző nem veheti át a munkamenetet token nélkül) ---');

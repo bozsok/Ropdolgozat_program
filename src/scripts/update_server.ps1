@@ -350,6 +350,18 @@ try {
 
   # Minden erintett relativ fajl es konyvtar pontos leltarozasa + fajl/konyvtar tipusutkozes ellenorzese!
   $stageRootPrefix = $stage + '\'
+  # Fuggosegek (package-lock.json) valtozasanak detektalasa az offline node_modules szetvalas ellen
+  $lockChanged = $false
+  $liveLockPath = Join-Path $root 'package-lock.json'
+  $stageLockPath = Join-Path $stage 'package-lock.json'
+  if ((Test-Path -LiteralPath $liveLockPath) -and (Test-Path -LiteralPath $stageLockPath)) {
+    try {
+      $oldLockHash = (Get-FileHash -LiteralPath $liveLockPath -Algorithm SHA256).Hash
+      $newLockHash = (Get-FileHash -LiteralPath $stageLockPath -Algorithm SHA256).Hash
+      if ($oldLockHash -ne $newLockHash) { $lockChanged = $true }
+    } catch {}
+  }
+
   foreach ($si in $stageItems) {
     $liveTarget = Join-Path $root $si.Name
     if (Test-Path -LiteralPath $liveTarget) {
@@ -452,6 +464,18 @@ try {
 
   Write-Host '4/5 Programfajlok frissitese, eles sema- es inditasi ellenorzes...'
   $liveModified = $true
+  # Fuggosegek (package-lock.json) valtozasanak detektalasa az offline node_modules szetvalas ellen
+  $lockChanged = $false
+  $liveLockPath = Join-Path $root 'package-lock.json'
+  $stageLockPath = Join-Path $stage 'package-lock.json'
+  if ((Test-Path -LiteralPath $liveLockPath) -and (Test-Path -LiteralPath $stageLockPath)) {
+    try {
+      $oldLockHash = (Get-FileHash -LiteralPath $liveLockPath -Algorithm SHA256).Hash
+      $newLockHash = (Get-FileHash -LiteralPath $stageLockPath -Algorithm SHA256).Hash
+      if ($oldLockHash -ne $newLockHash) { $lockChanged = $true }
+    } catch {}
+  }
+
   foreach ($si in $stageItems) {
     $dest = Join-Path $root $si.Name
     if ($si.PSIsContainer) {
@@ -501,6 +525,13 @@ try {
   Write-Host ('[SIKER] A szerver sikeresen frissult a(z) v' + $zipVerStr + ' verziora!')
   if ($zipDeleted) {
     Write-Host ('        A felhasznalt csomag (' + $selectedZip.Name + ') automatikusan torlesre kerult.')
+  }
+  if ($lockChanged) {
+    Write-Host ''
+    Write-Host '[FIGYELEM] A package-lock.json megvaltozott ebben a frissitesben!'
+    Write-Host '           A frissitesi csomag a node_modules mappat NEM tartalmazza.'
+    Write-Host '           A csomagfrissitesek (pl. biztonsagi javitasok) ervenyesitesehez'
+    Write-Host '           masold at a fejlesztoi gep node_modules mappajat is a szerverre!'
   }
 } catch {
   $errMsg = $_.Exception.Message

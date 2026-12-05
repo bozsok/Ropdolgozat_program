@@ -868,6 +868,11 @@ function waitChildExit(child, timeoutMs = 8000) {
     const zipList = execSync(`tar -tf "${backupZipPath}"`, { encoding: 'utf8' });
     assert.strictEqual(zipList.includes('diagnostics'), false, 'A ZIP mentés NEM tartalmazhat diagnosztikai naplót!');
 
+    // Aktív teszt-dolgozatok lezárása a visszaállítás előtt (élesben is csak lezárt dolgozatnál engedélyezett)
+    for (const act of sessionRepo.getActiveSessions()) {
+      sessionRepo.finishSession(act.id);
+    }
+
     // Visszaállítás futtatása
     backup.restoreSystemBackup(backupZipPath);
 

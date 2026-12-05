@@ -41,14 +41,14 @@ const sRes = db.prepare(`
 `).run(quizId);
 const sessionId = sRes.lastInsertRowid;
 
-console.log('--- 1. TESZT: Zárolt kvíz default_time_limit_min mezőjének módosítási kísérlete ---');
-try {
-  db.prepare('UPDATE quizzes SET default_time_limit_min = 99 WHERE id = ?').run(quizId);
-  console.error('❌ HIBA: Sikerült módosítani a zárolt kvíz időkorlátját!');
+console.log('--- 1. TESZT: Szabad Tesztszerkesztő elv – kvíz default_time_limit_min mezője szerkeszthető marad ---');
+db.prepare('UPDATE quizzes SET default_time_limit_min = 20 WHERE id = ?').run(quizId);
+const updatedQuiz = db.prepare('SELECT default_time_limit_min FROM quizzes WHERE id = ?').get(quizId);
+if (!updatedQuiz || updatedQuiz.default_time_limit_min !== 20) {
+  console.error('❌ HIBA: A Szabad Tesztszerkesztő elv ellenére nem sikerült frissíteni a kvíz időkorlátját!');
   process.exit(1);
-} catch (err) {
-  console.log(`✓ SIKER: Az adatbázis helyesen megakadályozta az időkorlát átírását: "${err.message}"`);
 }
+console.log('✓ SIKER: A kvíz indítás után is szabadon szerkeszthető maradt (Szabad Tesztszerkesztő elv).');
 
 // Résztvevő beléptetése
 const pRes = db.prepare(`
@@ -113,13 +113,13 @@ try {
   console.log(`✓ SIKER: A lezárt dolgozat résztvevői adatainak módosítása tiltva: "${err.message}"`);
 }
 
-console.log('\n--- 8. TESZT: Résztvevő törlésének kísérlete lezárt dolgozatból ---');
+console.log('\n--- 8. TESZT: Lezárt dolgozat válaszainak módosítási kísérlete (immutabilitás) ---');
 try {
-  db.prepare('DELETE FROM participants WHERE id = ?').run(participantId);
-  console.error('❌ HIBA: Sikerült törölni a résztvevőt a lezárt dolgozatból!');
+  db.prepare('UPDATE answers SET points_earned = 0.0, eval_status = \'WRONG\', is_correct = 0 WHERE id = ?').run(answerId);
+  console.error('❌ HIBA: Sikerült módosítani a választ lezárt dolgozatban!');
   process.exit(1);
 } catch (err) {
-  console.log(`✓ SIKER: A törlésvédelmi trigger működik: "${err.message}"`);
+  console.log(`✓ SIKER: A lezárt dolgozat válaszai módosíthatatlanok: "${err.message}"`);
 }
 
 console.log('\n================================================================');

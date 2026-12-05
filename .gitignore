@@ -36,6 +36,7 @@ yarn-error.log*
 .env
 .env.local
 .env.*.local
+data/.cookie_secret
 
 # Operációs rendszer és fejlesztői környezet fájljai (OS & IDE)
 .DS_Store
