@@ -40,8 +40,8 @@ document.addEventListener('DOMContentLoaded', () => {
     try {
       if (!sessionId) {
         // 1. Megpróbáljuk megkeresni az aktív dolgozatot, amelyben vannak diákok
-        const sRes = await fetch('/api/sessions/active');
-        const active = await sRes.json();
+        const sRes = await fetch('/api/admin/sessions/active');
+        const active = sRes.ok ? await sRes.json() : [];
         const activeWithStudents = Array.isArray(active) ? active.find(s => s.participant_count > 0) : null;
         if (activeWithStudents) {
           sessionId = activeWithStudents.id;

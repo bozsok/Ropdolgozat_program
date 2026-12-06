@@ -4,6 +4,52 @@ Minden lényeges módosítás, hibajavítás és funkcióbővítés ebben a fáj
 
 ---
 
+## [1.37.30] – 2026-12-06
+
+### Aktív dolgozatok adatköre (`badges:changed`), Node `>=22.13.0` egységesítés és diagnosztikai `httpStatus`
+
+A nyilvános aktívdolgozat-végpontok és a valós idejű frissítési jelzés adatkörének szűkítése, a szerverellenőrző Node-minimum ellenőrzésének és a válaszbeküldési diagnosztika HTTP-státuszának pontosítása.
+
+#### Biztonság (Security)
+* **Aktív dolgozatok adatköre és adat nélküli `badges:changed` jelzés ([`src/routes/sessionRoutes.js`](./src/routes/sessionRoutes.js), [`src/routes/studentRoutes.js`](./src/routes/studentRoutes.js), [`src/sockets/liveHandler.js`](./src/sockets/liveHandler.js), [`public/js/admin.js`](./public/js/admin.js), [`public/js/projector.js`](./public/js/projector.js), [`public/js/print-report.js`](./public/js/print-report.js), [`public/js/student.js`](./public/js/student.js)):**
+  - Új, tanári hitelesítéshez kötött `GET /api/admin/sessions/active` végpont a teljes aktívdolgozat-listához (erre állt át az `admin.js`, a `projector.js` és a `print-report.js`; hitelesítés nélkül `401`).
+  - A nyilvános `GET /api/sessions/active` kizárólag az osztályválasztóhoz szükséges 3 mezőt (`subject_id`, `grade_level`, `class_name`) adja vissza; a `GET /api/sessions/active-by-channel` csak az explicit `{ id, quiz_title, mode }` objektumot (vagy `null`-t), belső kvíz- és beállítási mezők nélkül.
+  - A globális `badges:updated` (teljes listát szóró) és `session:started` eseményeket egyetlen, adat nélküli `badges:changed` jelzés váltotta fel, amelyre az admin/kivetítő a hitelesített végpontról, a diákfelület pedig a saját belépési csatornájáról frissít (elkerülve a párhuzamos frissítési kéréseket is).
+  - Mind a négy érintett HTML-nézet szkriptverziója `?v=1.37.30`-ra frissült.
+
+#### Javítva (Fixed)
+* **Node.js `>= 22.13.0` minimum egységesítése és szerverellenőrző ([`package.json`](./package.json), [`package-lock.json`](./package-lock.json), [`start_server.bat`](./start_server.bat), [`src/scripts/check_server.ps1`](./src/scripts/check_server.ps1), [`README.md`](./README.md), [`TECH_STACK.md`](./TECH_STACK.md), [`project-context.md`](./project-context.md), [`telepítés.md`](./telepítés.md)):**
+  - A futtatási és ESLint 10 követelmények összehangolásra kerültek (`>= 22.13.0`), a `check_server.ps1` pedig a `package.json` `engines.node` alapján `[OK]` vagy `[HIBA]` jelzést ad.
+* **Válaszbeküldés diagnosztikai HTTP-státuszának javítása ([`src/routes/studentRoutes.js`](./src/routes/studentRoutes.js)):**
+  - A mentési és mentés utáni `answer.failed` / `answer.rejected` diagnosztikai események a közös `getRepoErrorHttpStatus()` besorolást használják, így belső kivételnél `500`-at rögzítenek `400` helyett.
+* **Regressziós tesztek ([`test/test_audit_fixes.js`](./test/test_audit_fixes.js)):**
+  - A 11. és 12. tesztszakasz igazolja az `answer.failed` `500`-as naplózását, a `check_server.ps1` elavult Node-verzióra adott `[HIBA]` kimenetét, a `/api/admin/sessions/active` `401`-es védelmét, a nyilvános végpontok pontos mezőkészletét és az adat nélküli `badges:changed` jelzést.
+
+---
+
+## [1.37.29] – 2026-12-05
+
+### Tesztstruktúra (`test/` + `node:test`), V8 lefedettség, ESLint és felületi finomítások (audit 5/4.5)
+
+Az integrációs és regressziós tesztkészlet átköltözött a szabványos `test/` könyvtárba és átállt a Node.js beépített `node:test` futtatójára V8 lefedettségi jelentéssel, bevezetésre került az ESLint kódminőségi ellenőrzés, továbbá elkészült a Beállítások fejléc-gombsorának és a programikonnak a javítása.
+
+#### Hozzáadva (Added)
+* **`node:test` tesztfuttató és V8 lefedettség ([`test/suite.test.js`](./test/suite.test.js), [`package.json`](./package.json)):**
+  - Mind a 14 tesztsorozat átköltözött a `scratch/` mappából a `test/` könyvtárba.
+  - Az `npm test` a Node.js beépített `node:test` futtatójával (`--test-reporter=spec`) futtatja a teljes, elszigetelt 14 fájlos csomagot; az új `npm run test:coverage` parancs külső csomag nélkül készít fájlonkénti V8 sor-, ág- és függvénylefedettségi jelentést.
+* **ESLint kódminőségi ellenőrzés ([`eslint.config.js`](./eslint.config.js), [`package.json`](./package.json), [`package-lock.json`](./package-lock.json)):**
+  - Modern flat config (`eslint`, `@eslint/js`, `globals` a `devDependencies`-ben), külön szabálykészlettel a Node.js backend/teszt és a böngészős frontend (`public/js/`) fájlokra (`npm run lint`, 0 hiba).
+
+#### Módosítva (Changed)
+* **Beállítások gombok a felső sávban ([`public/admin.html`](./public/admin.html)):**
+  - Az *Alapértelmezések visszaállítása* és a *Beállítások mentése* gombok felkerültek a *Beállítások és biztonsági mentés* fejlécsorának jobb oldalára (a Tesztszerkesztő `.admin-toolbar` elrendezéséhez igazodva), a visszajelző sáv pedig közvetlenül a fejléc alá került.
+* **Fehér hátterű programikon ([`public/img/favicon.png`](./public/img/favicon.png), [`public/admin.html`](./public/admin.html), [`public/student.html`](./public/student.html), [`src/views/projector.html`](./src/views/projector.html), [`src/views/print-report.html`](./src/views/print-report.html)):**
+  - A `favicon.png` átlátszó háttere tiszta fehér (`#FFFFFF`, 24-bit RGB PNG) háttérre váltott, cache-verziózott hivatkozással mind a négy nézetben.
+* **Dokumentáció és csomagoló frissítése ([`README.md`](./README.md), [`csomagolj_frissitest.bat`](./csomagolj_frissitest.bat)):**
+  - A `README.md` könyvtárfája és a `csomagolj_frissitest.bat` tájékoztatója frissült a `test/` könyvtárra.
+
+---
+
 ## [1.37.28] – 2026-12-05
 
 ### Inline eseménykezelők és inline szkriptek kiváltása mind a négy felületen (audit 5/4.4)

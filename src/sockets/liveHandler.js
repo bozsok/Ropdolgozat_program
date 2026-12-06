@@ -231,7 +231,7 @@ function initLiveHandler(io) {
         io.to(`session_${sessionId}_teacher`).emit('matrix:updated', matrixData);
         const projectorData = sessionRepo.getProjectorData(sessionId);
         io.to(`session_${sessionId}_projector`).emit('matrix:updated', projectorData);
-        io.emit('badges:updated', sessionRepo.getActiveSessions());
+        io.emit('badges:changed');
       } catch (err) {
         socket.emit('error', { message: err.message });
       }

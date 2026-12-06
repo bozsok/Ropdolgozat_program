@@ -21,20 +21,20 @@ console.log(`✓ Teszt adatbázis: ${isolatedDbPath}`);
 console.log(`✓ Teszt feltöltési mappa: ${isolatedUploadsDir}\n`);
 
 const testFiles = [
-  'scratch/test_full_system.js',
-  'scratch/test_presence.js',
-  'scratch/test_roster_archive_independence.js',
-  'scratch/test_report09_fixes.js',
-  'scratch/test_report10_fixes.js',
-  'scratch/test_report11_fixes.js',
-  'scratch/test_report12_fixes.js',
-  'scratch/test_socrative_import.js',
-  'scratch/test_merge_quizzes.js',
-  'scratch/test_report14_fixes.js',
-  'scratch/test_diagnostics.js',
-  'scratch/test_teacher_paced.js',
-  'scratch/test_open_navigation.js',
-  'scratch/test_audit_fixes.js'
+  'test/test_full_system.js',
+  'test/test_presence.js',
+  'test/test_roster_archive_independence.js',
+  'test/test_report09_fixes.js',
+  'test/test_report10_fixes.js',
+  'test/test_report11_fixes.js',
+  'test/test_report12_fixes.js',
+  'test/test_socrative_import.js',
+  'test/test_merge_quizzes.js',
+  'test/test_report14_fixes.js',
+  'test/test_diagnostics.js',
+  'test/test_teacher_paced.js',
+  'test/test_open_navigation.js',
+  'test/test_audit_fixes.js'
 ];
 
 let allPassed = true;

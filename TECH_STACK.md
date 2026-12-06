@@ -17,7 +17,7 @@ A könnyű karbantarthatóság, a hordozhatóság és a gyors AI-alapú fejleszt
 ## 2. Szoftverkomponensek és Csomagok (`package.json`)
 
 ### 2.1. Backend (Szerveroldal)
-- **Futási környezet:** `Node.js` (v22.x LTS, `>= 22.11.0`; lásd `package.json` `engines`).
+- **Futási környezet:** `Node.js` (v22.x LTS, `>= 22.13.0`; lásd `package.json` `engines`).
 - **Webszerver keretrendszer:** `express` (v4.x) – gyors, stabil HTTP útválasztás és API végpontok.
 - **Hitelesítés (Tanári PIN):** `cookie-parser` (vagy egyszerű natív cookie/token middleware) a tanári `/admin` és `/projector` végpontok védelméhez.
 - **Adatbázis-motor:** `better-sqlite3` – szinkron, extrém gyors, C++ alapú SQLite meghajtó Node.js-hez. Kötelezően `PRAGMA journal_mode = WAL;` beállítással futtatva a konkurens olvasás/írás érdekében.

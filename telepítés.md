@@ -13,7 +13,7 @@ Mielőtt a szervergéphez lépsz, készíts elő egy legalább 4–8 GB-os pendr
 ### 1.1. A megfelelő Node.js telepítő letöltése a pendrive-ra
 Mivel az iskolai szerver zárt hálózaton működik és nincs közvetlen internetkapcsolata, a fejlesztői gépen töltsd le a hivatalos Node.js telepítőt a pendrive gyökerébe:
 * **Hivatalos letöltési cím:** [https://nodejs.org](https://nodejs.org)
-* **Kötelező változat:** **Node.js v22.x LTS Windows x64 telepítő (.msi)** (például `node-v22.13.0-x64.msi` vagy a legfrissebb v22 LTS kiadás).
+* **Kötelező változat:** **Node.js v22.x LTS Windows x64 telepítő (.msi)**, legalább `v22.13.0` (például `node-v22.13.0-x64.msi` vagy a legfrissebb v22 LTS kiadás).
 > [!IMPORTANT]
 > **Szigorú verziókövetelmény:** Kifejezetten tilos régebbi (pl. v20) vagy kísérleti (pl. v25, v26) verziót használni! A nagy teljesítményű beágyazott SQLite adatbázis-motor kizárólag a **Node.js v22.x LTS** verzióval garantálja a hibamentes, előre lefordított futást.
 
@@ -34,7 +34,7 @@ Másold át a teljes projektkönyvtárat a pendrive-ra egy `Ropdolgozat` nevű m
 │   └── 📁 uploads/            # Képek mappája (a .gitkeep fájllal)
 ├── 📄 server.js               # A központi Express és Socket.io webszerver
 ├── 📄 config.js               # Konfigurációs beállítások (port: 3000, PIN, elérési utak)
-├── 📄 package.json            # Függőségek és környezeti követelmények (Node >= 22.11.0)
+├── 📄 package.json            # Függőségek és környezeti követelmények (Node >= 22.13.0)
 ├── 📄 package-lock.json       # Verziózárolt csomagleíró
 ├── 📄 start_server.bat        # Önellenőrző, diagnosztikai Windows indítószkript
 ├── 📄 frissitsd_a_szervert.bat # Verzióvédett offline szerverfrissítő szkript
@@ -90,7 +90,7 @@ Csatlakoztasd a pendrive-ot a Windows Server 2016 kiszolgálóhoz.
    ```cmd
    node -v
    ```
-   *Elvárt kimenet:* `v22.x.x` (például `v22.13.0` vagy `v22.22.2`).
+   *Elvárt kimenet:* `v22.x.x`, legalább `v22.13.0` (például `v22.13.0` vagy `v22.22.2`).
 
 ---
 

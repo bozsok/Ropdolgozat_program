@@ -691,10 +691,6 @@
    * Socket.io események kezelése
    */
   function setupSocketListeners() {
-    socket.on('session:started', async () => {
-      await refreshActiveSessionsForLogin();
-    });
-
     socket.on('session:finished', (data) => {
       refreshActiveSessionsForLogin();
       if (activeSession && String(data.sessionId) === String(activeSession.id)) {
@@ -765,10 +761,10 @@
       }
     });
 
-    // Ha a tanár elindít egy új dolgozatot, azonnal reagál a diák felület, ha a 2. lépésben van
-    socket.on('badges:updated', () => {
-      if (!sessionToken && selectedSubjectId && selectedClass && loginStep2 && loginStep2.style.display !== 'none') {
-        checkActiveSession();
+    // Ha a tanár elindít vagy lezár egy dolgozatot, frissíti a belépési osztálylistát és az aktív dolgozat állapotát
+    socket.on('badges:changed', () => {
+      if (!sessionToken && loginContainer && loginContainer.style.display !== 'none') {
+        refreshActiveSessionsForLogin();
       }
     });
 

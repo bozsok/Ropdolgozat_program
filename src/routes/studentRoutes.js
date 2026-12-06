@@ -7,7 +7,7 @@ const grader = require('../services/grader');
 const db = require('../db/init');
 const presenceService = require('../services/presenceService');
 const diagnosticsService = require('../services/diagnostics');
-const { sendServerError, sendRepoError } = require('./httpError');
+const { getRepoErrorHttpStatus, sendServerError, sendRepoError } = require('./httpError');
 const { broadcastMatrixUpdate, toUtcIsoTimestamp, scheduleMatrixUpdate } = require('./sessionHelpers');
 
 const router = express.Router();
@@ -41,7 +41,7 @@ router.post('/student/join', (req, res) => {
     if (io) {
       const matrixData = sessionRepo.getLiveMatrixData(session_id);
       io.to(`session_${session_id}_teacher`).emit('matrix:updated', matrixData);
-      io.emit('badges:updated', sessionRepo.getActiveSessions());
+      io.emit('badges:changed');
 
       // Diák osztályának kinyerése a valós idejű jelenlét frissítéséhez
       const student = rosterRepo.getStudentById(student_id);
@@ -482,6 +482,7 @@ router.post('/student/submit-answer', (req, res) => {
       });
     } catch (persErr) {
       const businessRejectCodes = new Set(['SESSION_INACTIVE', 'DEADLINE_EXCEEDED', 'RACE_NOT_STARTED', 'PARTICIPANT_UNKNOWN', 'QUESTION_NOT_FOUND', 'QUESTION_NOT_ACTIVE']);
+      const persHttpStatus = getRepoErrorHttpStatus(persErr);
       if (persErr && typeof persErr.code === 'string' && businessRejectCodes.has(persErr.code)) {
         diagnosticsService.logEvent({
           source: 'server',
@@ -489,7 +490,7 @@ router.post('/student/submit-answer', (req, res) => {
           requestId: req.requestId,
           operationId: opId,
           reasonCode: persErr.code,
-          httpStatus: 400
+          httpStatus: persHttpStatus
         });
       } else {
         diagnosticsService.logEvent({
@@ -498,7 +499,7 @@ router.post('/student/submit-answer', (req, res) => {
           requestId: req.requestId,
           operationId: opId,
           reasonCode: 'PERSISTENCE_CALL_FAILED',
-          httpStatus: 400
+          httpStatus: persHttpStatus
         });
       }
       throw persErr;
@@ -570,7 +571,7 @@ router.post('/student/submit-answer', (req, res) => {
         requestId: req.requestId,
         operationId: opId,
         reasonCode: 'AFTER_PERSISTENCE_FAILED',
-        httpStatus: 400
+        httpStatus: getRepoErrorHttpStatus(afterErr)
       });
       throw afterErr;
     }

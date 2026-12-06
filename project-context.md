@@ -1,5 +1,5 @@
 # PROJEKT KONTEXTUS ÉS RENDSZERMEGÁLLAPODÁS (project-context.md)
-**Projekt verzió:** v1.37.28 (Éles tantermi kiadás, változási napló: `CHANGELOG.md`)  
+**Projekt verzió:** v1.37.30 (Éles tantermi kiadás, változási napló: `CHANGELOG.md`)  
 **Projekt neve:** Röpdolgozat program – Iskolai Helyi Hálózatos Röpdolgozat Rendszer (Socrative-klón)  
 **Célközönség:** Általános iskola 3–8. osztály (Digitális kultúra, Technika és Fejlesztő foglalkozás tantárgyak)  
 **Működési környezet:** 100% Offline Helyi Hálózat (LAN) – 1 db Windows Server 2016 (vagy újabb) + 42 db Windows 10 kliensgép + több tanári munkaállomás.  
@@ -69,7 +69,7 @@
 
 ## 2. Technológiai Stack és Adatbázis Szerkezet
 
-* **Futási környezet:** Node.js (v22.x LTS, `>= 22.11.0`; egyetlen igazságforrás: `package.json` `engines`) + `express` + `better-sqlite3` + `socket.io` + `cookie-parser` + `multer` + `exceljs` + `archiver`.
+* **Futási környezet:** Node.js (v22.x LTS, `>= 22.13.0`; egyetlen igazságforrás: `package.json` `engines`) + `express` + `better-sqlite3` + `socket.io` + `cookie-parser` + `multer` + `exceljs` + `archiver`.
 * **Frontend:** 100% Offline Vanilla HTML5 + modern CSS3 (`public/css/style.css`, Flexbox, CSS Grid) + Vanilla JavaScript (ES6+), Zero-Build. Nincs külső CDN; helyben tárolt offline betűkészletek (`Nunito Sans`, `Material Symbols Outlined`) és beágyazott inline SVG ikonok.
 * **Kódkiemelés és XSS-védelem:** Kódrészleteknél (backtick: `` `kód` ``) kötelező az `escapeHtml` szűrés a `<code>` formázás előtt.
 * **Adatbázis Táblák (10 tábla, SQLite WAL módban):**

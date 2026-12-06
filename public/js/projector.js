@@ -107,8 +107,8 @@
       await findAndConnectSession();
     });
 
-    socket.on('badges:updated', async (badges) => {
-      if (!activeSessionId && badges.length > 0) {
+    socket.on('badges:changed', async () => {
+      if (!activeSessionId) {
         await findAndConnectSession();
       }
     });
@@ -135,7 +135,8 @@
     const urlSession = getUrlParam('session');
 
     try {
-      const res = await fetch('/api/sessions/active');
+      const res = await fetch('/api/admin/sessions/active');
+      if (!res.ok) return;
       const activeSessions = await res.json();
 
       if (activeSessions.length === 0) {

@@ -11,14 +11,38 @@ Write-Host '   OKOSKODO - ISKOLAI SZERVER KORNYEZET ELLENORZO               '
 Write-Host '================================================================'
 Write-Host ''
 
-# 1. Node.js verzio
+# 1. Node.js verzio (a package.json engines.node kovetelmenyevel osszevetve)
 Write-Host '1. Node.js futtatokornyezet:'
+$minNodeRaw = '>=22.13.0'
+$minNodeVer = [version]'22.13.0'
+$pkgPath = Join-Path $root 'package.json'
+if (Test-Path -LiteralPath $pkgPath) {
+  try {
+    $pkgObj = Get-Content -LiteralPath $pkgPath -Raw -Encoding UTF8 | ConvertFrom-Json
+    if ($pkgObj -and $pkgObj.engines -and $pkgObj.engines.node) {
+      $minNodeRaw = [string]$pkgObj.engines.node
+      if ($minNodeRaw -match '(\d+\.\d+\.\d+)') {
+        $minNodeVer = [version]$Matches[1]
+      }
+    }
+  } catch {}
+}
+
 $nodeCmd = Get-Command node -ErrorAction SilentlyContinue
 if (-not $nodeCmd) {
-  Write-Host '   [HIBA] A Node.js nem talalhato a PATH-ban!'
+  Write-Host ('   [HIBA] A Node.js nem talalhato a PATH-ban! (Elvart: ' + $minNodeRaw + ')')
 } else {
   $nodeVer = (& node -v 2>$null).Trim()
-  Write-Host ('   [OK] Telepitett Node.js: ' + $nodeVer)
+  $cleanVer = $nodeVer.TrimStart('v', 'V')
+  $parsedVer = $null
+  try { $parsedVer = [version]$cleanVer } catch {}
+  if ($parsedVer -and $parsedVer -ge $minNodeVer) {
+    Write-Host ('   [OK] Telepitett Node.js: ' + $nodeVer + ' (megfelel a package.json kovetelmenyenek: ' + $minNodeRaw + ')')
+  } elseif ($parsedVer) {
+    Write-Host ('   [HIBA] Telepitett Node.js: ' + $nodeVer + ' - elavult! A package.json kovetelmenye: ' + $minNodeRaw)
+  } else {
+    Write-Host ('   [FIGYELEM] Telepitett Node.js: ' + $nodeVer + ' (a verzioszam nem volt osszehasonlithato az elvarttal: ' + $minNodeRaw + ')')
+  }
 }
 
 # 2. Windows es .NET Framework verzio (4.7.2+ -> Release >= 461808)

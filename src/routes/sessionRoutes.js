@@ -12,8 +12,22 @@ const router = express.Router();
    4. DOLGOZATOK (SESSIONS) ÉS ÉLŐ MÁTRIX
    ========================================================================== */
 
-// Aktív dolgozatok lekérése a fejléc "Live Badges" számára
+// Aktív dolgozatok minimális csatornalistája a diák belépési osztályszűréshez (nyilvános)
 router.get('/sessions/active', (req, res) => {
+  try {
+    const activeSessions = sessionRepo.getActiveSessions();
+    res.json(activeSessions.map(s => ({
+      subject_id: s.subject_id,
+      grade_level: s.grade_level,
+      class_name: s.class_name
+    })));
+  } catch (err) {
+    sendServerError(req, res, err);
+  }
+});
+
+// Aktív dolgozatok teljes listája a tanári, kivetítői és nyomtatási nézetekhez (hitelesített)
+router.get('/admin/sessions/active', requireAdminAuth, (req, res) => {
   try {
     const activeSessions = sessionRepo.getActiveSessions();
     res.json(activeSessions);
@@ -44,7 +58,12 @@ router.get('/sessions/active-by-channel', (req, res) => {
       String(gradeLevel),
       className ? String(className).trim() : null
     );
-    res.json(session || null);
+    if (!session) return res.json(null);
+    res.json({
+      id: session.id,
+      quiz_title: session.quiz_title,
+      mode: session.mode
+    });
   } catch (err) {
     sendServerError(req, res, err);
   }
@@ -55,24 +74,10 @@ router.post('/admin/sessions/start', requireAdminAuth, (req, res) => {
   req.routeLogged = 'admin.start_session';
   try {
     const session = sessionRepo.startSession(req.body);
-    // Socket.io értesítés küldése KIZÁRÓLAG nyilvános metaadatokkal (Report 16 / 1.1 - megoldókulcs és pillanatkép-szivárgás ellen)
+    // Adat nélküli globális változásjelzés (az admin/kivetítő hitelesített API-ról, a diák a saját csatornájáról frissít)
     const io = req.app.get('io');
     if (io) {
-      const publicSession = {
-        id: session.id,
-        subject_id: session.subject_id,
-        subject_name: session.subject_name,
-        grade_level: session.grade_level,
-        quiz_id: session.quiz_id,
-        quiz_title: session.quiz_title,
-        class_name: session.class_name,
-        mode: session.mode,
-        status: session.status,
-        time_limit_min: session.time_limit_min,
-        started_at: session.started_at
-      };
-      io.emit('session:started', publicSession);
-      io.emit('badges:updated', sessionRepo.getActiveSessions());
+      io.emit('badges:changed');
     }
     res.json({ success: true, session });
   } catch (err) {
@@ -92,7 +97,7 @@ router.post('/admin/sessions/:id/finish', requireAdminAuth, (req, res) => {
       io.to(`session_${req.params.id}_teacher`).emit('session:finished', payload);
       io.to(`session_${req.params.id}_projector`).emit('session:finished', payload);
       io.to(`session_${req.params.id}`).emit('session:finished', payload);
-      io.emit('badges:updated', sessionRepo.getActiveSessions());
+      io.emit('badges:changed');
     }
     res.json({ success: true, session: finished });
   } catch (err) {
@@ -106,7 +111,7 @@ router.delete('/admin/sessions/:id', requireAdminAuth, (req, res) => {
     sessionRepo.deleteSession(req.params.id);
     const io = req.app.get('io');
     if (io) {
-      io.emit('badges:updated', sessionRepo.getActiveSessions());
+      io.emit('badges:changed');
     }
     res.json({ success: true, message: 'Dolgozat sikeresen törölve az archívumból!' });
   } catch (err) {

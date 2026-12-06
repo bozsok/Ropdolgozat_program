@@ -14,8 +14,8 @@ cd /d "%~dp0"
 where node >nul 2>nul
 if %errorlevel% neq 0 goto no_node
 
-:: 2. Node.js verzio ellenorzese (minimum v22.11.0 LTS kovetelmeny - package.json engines szerint)
-node -e "const [maj, min] = process.versions.node.split('.').map(Number); process.exit((maj > 22 || (maj === 22 && min >= 11)) ? 0 : 1)"
+:: 2. Node.js verzio ellenorzese (minimum v22.13.0 LTS kovetelmeny - package.json engines szerint)
+node -e "const [maj, min] = process.versions.node.split('.').map(Number); process.exit((maj > 22 || (maj === 22 && min >= 13)) ? 0 : 1)"
 if %errorlevel% neq 0 goto old_node
 
 :: 3. node_modules csomag mappa ellenorzese
@@ -47,15 +47,15 @@ goto server_ended
 :no_node
 echo.
 echo [HIBA] A Node.js nem talalhato a rendszerben!
-echo Kerlek telepisd a hivatalos Node.js v22 LTS verziot a szerverre!
+echo Kerlek telepisd a hivatalos Node.js v22.x LTS verziot (legalabb v22.13.0) a szerverre!
 echo.
 pause
 exit /b 1
 
 :old_node
 echo.
-echo [HIBA] A szerveren futo Node.js elavult az SQLite motorhoz!
-echo A rendszer futtatasahoz Node.js v22.x LTS szukseges.
+echo [HIBA] A szerveren futo Node.js verzioja nem eri el a projekt minimumat!
+echo A rendszer futtatasahoz legalabb Node.js v22.13.0 szukseges.
 echo.
 pause
 exit /b 1

@@ -1,4 +1,4 @@
-# Okoskodó – Röpdolgozat program (v1.37.28)
+# Okoskodó – Röpdolgozat program (v1.37.30)
 
 > **100% Offline Helyi Hálózatos Iskolai Röpdolgozat Rendszer (Socrative-klón)**  
 > Általános iskolai oktatási környezetre tervezve: **Digitális kultúra** és **Technika** (`3–8. évfolyam`), valamint **Fejlesztő foglalkozás** (`1–8. évfolyam`).  
@@ -48,7 +48,7 @@ A rendszer négyféle tantermi módban indítható:
 
 | Réteg | Alkalmazott technológia |
 |---|---|
-| **Kiszolgáló (Backend)** | Node.js (**v22.x LTS**, `>= 22.11.0`) + Express + Socket.io + Cookie-Parser + Multer + ExcelJS + Archiver |
+| **Kiszolgáló (Backend)** | Node.js (**v22.x LTS**, `>= 22.13.0`) + Express + Socket.io + Cookie-Parser + Multer + ExcelJS + Archiver |
 | **Kliensfelület (Frontend)** | Zero-Build Vanilla HTML5, modern CSS3 (Flexbox/Grid, `!important` nélkül), Vanilla ES6 JavaScript |
 | **Adatbázis** | SQLite3 (`better-sqlite3`), **WAL** mód, `foreign_keys = ON`, sémaverzió `13700` |
 | **Alapértelmezett port** | `3000` (`http://localhost:3000` vagy `http://szerver_ip:3000`) |
@@ -65,7 +65,7 @@ A rendszer négyféle tantermi módban indítható:
 
 ### Előfeltételek a szerveren
 * **Operációs rendszer:** **Windows Server 2016** (64 bites; kompatibilis Windows Server 2019 / 2022 és Windows 10/11 rendszerekkel is).
-* **Node.js:** **Kötelezően Node.js v22.x LTS (Windows x64 `.msi`)** – minimum `v22.11.0`. Régebbi (pl. v20) verzióval a `start_server.bat` el sem indul a `better-sqlite3` bináris kompatibilitás miatt!
+* **Node.js:** **Kötelezően Node.js v22.x LTS (Windows x64 `.msi`)** – minimum `v22.13.0`. A `start_server.bat` ellenőrzi a minimumot, amely a Node 22.x ágon az ESLint 10 követelményével is egyezik.
 
 ### Mit hová kell másolni? (Pendrive-os Zero-Install elv)
 
@@ -85,21 +85,21 @@ Mivel az iskolai szerver offline, **a szerveren NEM futtatunk `npm install`-t!**
 * ❌ `Source/` *(helyi forrás/nyersanyag mappa, ha létezik)*
 
 ### Üzembe helyezés lépései a Windows Server 2016 gépen
-1. Telepítsd a pendrive-ról a **Node.js v22.x LTS (x64)** telepítőt, majd ellenőrizd Parancssorban: `node -v` (elvárt: `v22.x.x`).
+1. Telepítsd a pendrive-ról a **Node.js v22.x LTS (x64)** telepítőt, majd ellenőrizd Parancssorban: `node -v` (elvárt: `v22.x.x`, legalább `v22.13.0`).
 2. Másold be a fenti fájlokat a **`C:\Ropdolgozat\`** könyvtárba.
 3. Engedélyezd a **3000-es TCP portot** rendszergazdai PowerShellben:
    ```powershell
    New-NetFirewallRule -DisplayName "Okoskodó Szerver (Port 3000)" -Direction Inbound -LocalPort 3000 -Protocol TCP -Action Allow
    ```
 4. Indítsd el a szervert a **`C:\Ropdolgozat\start_server.bat`** dupla kattintásával.
-   * A szkript automatikusan ellenőrzi a Node.js v22 meglétét, a `node_modules` mappát, létrehozza a hiányzó `data/` és `data/uploads/` könyvtárakat, inicializálja/migrálja az adatbázist (`node src/db/init.js`), bekapcsolja a helyi diagnosztikát, majd elindítja a szervert a `3000`-es porton.
+   * A szkript automatikusan ellenőrzi a Node.js meglétét és a minimális verziót, a `node_modules` mappát, létrehozza a hiányzó `data/` és `data/uploads/` könyvtárakat, inicializálja/migrálja az adatbázist (`node src/db/init.js`), bekapcsolja a helyi diagnosztikát, majd elindítja a szervert a `3000`-es porton.
    * Egyedi tanári PIN és süti-titkosítási kulcs a [`start_server.bat`](./start_server.bat) (`ADMIN_PIN`, `COOKIE_SECRET`) vagy a [`config.js`](./config.js) fájlban állítható be.
 
 ### Későbbi programfrissítés (1 kattintás otthon + 1 kattintás a szerveren)
 
 Ha a későbbiekben hibajavítás vagy új funkció készül a programhoz, **nem kell kézzel válogatni a fájlokat**:
 
-1. **Otthoni (fejlesztői) gépen:** Futtasd a főkönyvtárban található [`csomagolj_frissitest.bat`](./csomagolj_frissitest.bat) fájlt. Ez kiolvassa a `package.json` verziószámát, és létrehoz egyetlen, verziószámozott csomagot (pl. `Okoskodo_frissites_v1.37.28.zip`), amely **kizárólag a programfájlokat** tartalmazza (`src/`, `public/`, `server.js`, stb.), a `data/`, `node_modules/`, `config.js` és `start_server.bat` kihagyásával.
+1. **Otthoni (fejlesztői) gépen:** Futtasd a főkönyvtárban található [`csomagolj_frissitest.bat`](./csomagolj_frissitest.bat) fájlt. Ez kiolvassa a `package.json` verziószámát, és létrehoz egyetlen, verziószámozott csomagot (pl. `Okoskodo_frissites_v1.37.30.zip`), amely **kizárólag a programfájlokat** tartalmazza (`src/`, `public/`, `server.js`, stb.), a `data/`, `node_modules/`, `config.js` és `start_server.bat` kihagyásával.
 2. **Iskolai szerveren:** Állítsd le szabályosan a futó szervert (`Ctrl+C` a `start_server.bat` ablakában, hogy az SQLite WAL-napló kiíródjon a `ropdolgozat.db`-be), másold be a `.zip` fájlt a `C:\Ropdolgozat\` főkönyvtárba, majd futtasd a [`frissitsd_a_szervert.bat`](./frissitsd_a_szervert.bat) fájlt:
    - Automatikusan kiválasztja a legmagasabb verziószámú `Okoskodo_frissites_v*.zip` csomagot (vagy ráhúzható egérrel a `.bat` ikonra).
    - **Verzióvédelem:** régebbi verziójú csomag esetén biztonsági okból leáll (nem ír felül semmit); megegyező verzió esetén külön megerősítést kér; újabb verzió esetén jóváhagyás után frissít.
@@ -130,10 +130,10 @@ Ha a későbbiekben hibajavítás vagy új funkció készül a programhoz, **nem
 ## 7. Projekt Könyvtárstruktúra
 
 ```text
-├── CHANGELOG.md              # Verziótörténet és változási napló (v1.37.28)
+├── CHANGELOG.md              # Verziótörténet és változási napló (v1.37.30)
 ├── config.js                 # Központi konfiguráció (port: 3000, PIN, elérési utak, diagnosztika)
 ├── DATABASE_SCHEMA.sql       # Relációs adatbázisséma és integritási triggerek
-├── package.json              # Node.js projektleíró (Node >= 22.11.0)
+├── package.json              # Node.js projektleíró (Node >= 22.13.0)
 ├── package-lock.json         # Verziózárolt függőséglista
 ├── project-context.md        # Rendszermegállapodás és működési szabályzat
 ├── README.md                 # Rendszerleírás (ez a fájl)
@@ -182,7 +182,7 @@ Ha a későbbiekben hibajavítás vagy új funkció készül a programhoz, **nem
 │   │   └── socrativePdfParser.js # Socrative PDF-import és helyesírási normalizálás
 │   └── sockets/
 │       └── liveHandler.js    # Socket.io valós idejű eseménykezelő
-└── scratch/                  # Elszigetelt integrációs és regressziós tesztcsomag (npm test)
+└── test/                     # Elszigetelt integrációs és regressziós tesztcsomag (npm test, node:test)
 ```
 
 ---

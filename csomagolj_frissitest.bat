@@ -42,7 +42,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -Command ^
   "  $sizeKb = [math]::Round((Get-Item -LiteralPath $zipPath).Length / 1KB, 1); " ^
   "  Write-Host ('[SIKER] Frissitesi csomag elkeszult: ' + $zipName + ' (' + $sizeKb + ' KB)'); " ^
   "  Write-Host '        Tartalom: csak a programfajlok (src, public, server.js, stb.).'; " ^
-  "  Write-Host '        Kihagyva: data/, node_modules/, config.js, start_server.bat, scratch/.'; " ^
+  "  Write-Host '        Kihagyva: data/, node_modules/, config.js, start_server.bat, test/, scratch/.'; " ^
   "} finally { " ^
   "  if (Test-Path -LiteralPath $stage) { Remove-Item -LiteralPath $stage -Recurse -Force -ErrorAction SilentlyContinue } " ^
   "}"

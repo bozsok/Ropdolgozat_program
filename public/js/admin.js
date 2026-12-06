@@ -350,9 +350,8 @@
       }
     });
 
-    socket.on('badges:updated', (badges) => {
-      activeSessionsList = badges;
-      renderBadges();
+    socket.on('badges:changed', () => {
+      loadActiveSessions();
     });
 
     socket.on('matrix:updated', (data) => {
@@ -391,7 +390,8 @@
    */
   async function loadActiveSessions() {
     try {
-      const res = await fetch('/api/sessions/active');
+      const res = await fetch('/api/admin/sessions/active');
+      if (!res.ok) return;
       activeSessionsList = await res.json();
       renderBadges();
     } catch (err) {

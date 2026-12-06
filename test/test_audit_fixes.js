@@ -14,8 +14,9 @@ const rosterRepo = require('../src/db/rosterRepo');
 const sessionRepo = require('../src/db/sessionRepo');
 const backup = require('../src/services/backup');
 const quizTransfer = require('../src/services/quizTransfer');
+const diagnosticsService = require('../src/services/diagnostics');
 const initLiveHandler = require('../src/sockets/liveHandler');
-const { startServer, gracefulShutdown } = require('../server');
+const { io, startServer, gracefulShutdown } = require('../server');
 
 async function httpReq(port, reqPath, { method = 'GET', headers = {}, body = null } = {}) {
   return new Promise((resolve, reject) => {
@@ -874,6 +875,160 @@ async function runTests() {
 
     quizRepo.deleteQuiz(imgQuiz.id);
     console.log('✓ imageStorage rollback: sikertelen mentés után a régi kép sértetlen, az új célfájl visszatörölve, a temp fájl kezelhető.');
+
+    // -------------------------------------------------------------------------
+    // 11. TESZT: answer.failed diagnosztikai httpStatus (500) és check_server.ps1 Node-minimum
+    // -------------------------------------------------------------------------
+    console.log('\n--- 11. TESZT: answer.failed httpStatus (500) és check_server.ps1 Node-minimum ---');
+    const origGetPartByToken = sessionRepo.getParticipantByToken;
+    const origSubmitAnswer = sessionRepo.submitAnswer;
+    const origLogEvent = diagnosticsService.logEvent;
+    const loggedEvents = [];
+    let submit500Res;
+    try {
+      sessionRepo.getParticipantByToken = () => ({ id: 999, session_id: 999, max_points: 1 });
+      sessionRepo.submitAnswer = () => {
+        throw new Error('BELSO_SUBMIT_PERSIST_HIBA_888');
+      };
+      diagnosticsService.logEvent = (ev) => {
+        loggedEvents.push(ev);
+        return origLogEvent.call(diagnosticsService, ev);
+      };
+      submit500Res = await httpReq(port, '/api/student/submit-answer', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-Session-Token': 'dummy-token' },
+        body: { question_id: 1, submitted_answer: 'A' }
+      });
+    } finally {
+      sessionRepo.getParticipantByToken = origGetPartByToken;
+      sessionRepo.submitAnswer = origSubmitAnswer;
+      diagnosticsService.logEvent = origLogEvent;
+    }
+    assert.strictEqual(submit500Res.status, 500, 'Váratlan submitAnswer hiba 500-at adjon!');
+    const failedEv = loggedEvents.find(e => e && e.event === 'answer.failed' && e.reasonCode === 'PERSISTENCE_CALL_FAILED');
+    assert.ok(failedEv, 'Az answer.failed diagnosztikai esemény naplózódjon!');
+    assert.strictEqual(failedEv.httpStatus, 500, 'Az answer.failed esemény httpStatus értéke 500 legyen (ne 400)!');
+
+    // check_server.ps1: elavult Node jelzése [HIBA]-val (package.json engines.node >=99.0.0 szimuláció)
+    const fakeSrvDir = fs.mkdtempSync(path.join(os.tmpdir(), 'okoskodo_chk_node_'));
+    try {
+      fs.writeFileSync(path.join(fakeSrvDir, 'package.json'), JSON.stringify({
+        name: 'fake-srv',
+        version: '1.0.0',
+        engines: { node: '>=99.0.0' }
+      }));
+      const chkOut = spawnSync('powershell', [
+        '-NoProfile', '-ExecutionPolicy', 'Bypass',
+        '-File', path.join(__dirname, '..', 'src', 'scripts', 'check_server.ps1'),
+        '-RootDir', fakeSrvDir
+      ], { encoding: 'utf8' });
+      assert.ok((chkOut.stdout || '').includes('[HIBA] Telepitett Node.js:'), 'A check_server.ps1 [HIBA]-t írjon ki elavult Node-verzióra!');
+      assert.ok((chkOut.stdout || '').includes('>=99.0.0'), 'A check_server.ps1 jelezze a package.json követelményét!');
+    } finally {
+      fs.rmSync(fakeSrvDir, { recursive: true, force: true });
+    }
+    console.log('✓ answer.failed diagnosztikai httpStatus (500) és check_server.ps1 Node-minimum ellenőrzés igazolt.');
+
+    // -------------------------------------------------------------------------
+    // 12. TESZT: badges:changed (adat nélkül) + GET /api/sessions/active és active-by-channel szűkítés
+    // -------------------------------------------------------------------------
+    console.log('\n--- 12. TESZT: badges:changed és nyilvános/tanári aktív dolgozat végpontok ---');
+    // Hitelesítés nélkül a tanári /api/admin/sessions/active 401-et ad
+    const unauthActiveAdmin = await httpReq(port, '/api/admin/sessions/active');
+    assert.strictEqual(unauthActiveAdmin.status, 401, 'Hitelesítés nélkül a /api/admin/sessions/active 401-et adjon!');
+
+    // Nem létező csatorna -> null
+    const emptyChannelRes = await httpReq(port, '/api/sessions/active-by-channel?subjectId=1&gradeLevel=8&className=8.z');
+    assert.strictEqual(emptyChannelRes.status, 200);
+    assert.strictEqual(emptyChannelRes.json, null, 'Inaktív csatornára null válasz érkezzen!');
+
+    // Teszt kvíz indítása és socket események megfigyelése
+    const badgeQuiz = quizRepo.createQuiz({
+      subject_id: 1,
+      title: 'Badges szűkítés teszt',
+      subject_grade: '8',
+      questions: [{
+        question_type: 'SHORT',
+        question_text: 'Mi a főváros?',
+        correct_answer: 'Budapest',
+        points: 1
+      }]
+    });
+
+    const emittedBadgeEvents = [];
+    const origIoEmit = io.emit.bind(io);
+    let startedSessId = null;
+    try {
+      io.emit = (eventName, ...args) => {
+        emittedBadgeEvents.push({ eventName, args });
+        return origIoEmit(eventName, ...args);
+      };
+
+      const startRes = await httpReq(port, '/api/admin/sessions/start', {
+        method: 'POST',
+        headers: { Cookie: adminCookie3, 'Content-Type': 'application/json' },
+        body: {
+          subject_id: 1,
+          grade_level: '8',
+          quiz_id: badgeQuiz.id,
+          class_name: '8.z',
+          mode: 'STUDENT_PACED'
+        }
+      });
+      assert.strictEqual(startRes.status, 200);
+      assert.strictEqual(startRes.json.success, true);
+      startedSessId = startRes.json.session.id;
+
+      // 1. Nyilvános GET /api/sessions/active: pontosan 3 mező (subject_id, grade_level, class_name)
+      const pubActiveRes = await httpReq(port, '/api/sessions/active');
+      assert.strictEqual(pubActiveRes.status, 200);
+      assert.ok(Array.isArray(pubActiveRes.json) && pubActiveRes.json.length >= 1);
+      const pubItem = pubActiveRes.json.find(s => s.class_name === '8.z');
+      assert.ok(pubItem, 'Az új 8.z dolgozat megjelenik a diák osztályválasztó aktív listájában!');
+      assert.deepStrictEqual(Object.keys(pubItem).sort(), ['class_name', 'grade_level', 'subject_id']);
+
+      // 2. Nyilvános GET /api/sessions/active-by-channel: pontosan 3 mező (id, mode, quiz_title)
+      const pubChanRes = await httpReq(port, '/api/sessions/active-by-channel?subjectId=1&gradeLevel=8&className=8.z');
+      assert.strictEqual(pubChanRes.status, 200);
+      assert.ok(pubChanRes.json && typeof pubChanRes.json === 'object');
+      assert.deepStrictEqual(Object.keys(pubChanRes.json).sort(), ['id', 'mode', 'quiz_title']);
+      assert.strictEqual(pubChanRes.json.id, startedSessId);
+      assert.strictEqual(pubChanRes.json.quiz_title, 'Badges szűkítés teszt');
+      assert.strictEqual(pubChanRes.json.mode, 'STUDENT_PACED');
+
+      // 3. Tanári GET /api/admin/sessions/active: teljes lista (admin és kivetítő)
+      const admActiveRes = await httpReq(port, '/api/admin/sessions/active', { headers: { Cookie: adminCookie3 } });
+      assert.strictEqual(admActiveRes.status, 200);
+      const admItem = admActiveRes.json.find(s => s.id === startedSessId);
+      assert.ok(admItem && admItem.quiz_title === 'Badges szűkítés teszt' && typeof admItem.participant_count === 'number');
+
+      // 4. Dolgozat lezárása -> mindkét végpontról eltűnik, badges:changed újabb jelzés érkezik
+      const finRes = await httpReq(port, `/api/admin/sessions/${startedSessId}/finish`, {
+        method: 'POST',
+        headers: { Cookie: adminCookie3 }
+      });
+      assert.strictEqual(finRes.status, 200);
+
+      const pubAfterFin = await httpReq(port, '/api/sessions/active');
+      assert.strictEqual(pubAfterFin.json.some(s => s.class_name === '8.z'), false, 'Lezárás után eltűnik a nyilvános listából!');
+      const chanAfterFin = await httpReq(port, '/api/sessions/active-by-channel?subjectId=1&gradeLevel=8&className=8.z');
+      assert.strictEqual(chanAfterFin.json, null, 'Lezárás után a csatorna-végpont null-t ad!');
+      const admAfterFin = await httpReq(port, '/api/admin/sessions/active', { headers: { Cookie: adminCookie3 } });
+      assert.strictEqual(admAfterFin.json.some(s => s.id === startedSessId), false, 'Lezárás után eltűnik a tanári listából!');
+
+      // 5. Globális socket események ellenőrzése: kizárólag adat nélküli badges:changed (2x: indítás + lezárás), 0 session:started, 0 badges:updated
+      assert.strictEqual(emittedBadgeEvents.some(e => e.eventName === 'session:started'), false, 'Globális session:started esemény ne menjen ki!');
+      assert.strictEqual(emittedBadgeEvents.some(e => e.eventName === 'badges:updated'), false, 'badges:updated teljes lista ne menjen ki!');
+      assert.strictEqual(emittedBadgeEvents.length, 2, 'Indításkor és lezáráskor összesen pontosan 2 globális jelzés (badges:changed) menjen ki!');
+      assert.ok(emittedBadgeEvents.every(e => e.eventName === 'badges:changed' && e.args.length === 0), 'Minden globális jelzés adat nélküli badges:changed legyen!');
+    } finally {
+      io.emit = origIoEmit;
+      if (startedSessId) {
+        try { sessionRepo.deleteSession(startedSessId); } catch {}
+      }
+      try { quizRepo.deleteQuiz(badgeQuiz.id); } catch {}
+    }
+    console.log('✓ badges:changed (adat nélkül), 401-es admin védelem és nyilvános végpontok pontos mezőkészlete igazolt.');
   } finally {
     await gracefulShutdown('AUDIT_TEST_DONE');
   }
