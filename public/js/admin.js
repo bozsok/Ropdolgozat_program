@@ -962,6 +962,11 @@
       const emptyRow = document.createElement('tr');
       emptyRow.innerHTML = `<td colspan="${questions.length + 8}" style="text-align: center; color: var(--text-muted); padding: 36px 20px; font-weight: 600;">Még nem csatlakozott diák a dolgozathoz.</td>`;
       matrixBody.appendChild(emptyRow);
+      if (typeof window.requestAnimationFrame === 'function') {
+        window.requestAnimationFrame(syncMatrixTopScrollbar);
+      } else {
+        syncMatrixTopScrollbar();
+      }
       return;
     }
 
@@ -1154,6 +1159,13 @@
 
       matrixBody.appendChild(tr);
     });
+
+    // Felső és alsó vízszintes görgetősáv szinkronizálása
+    if (typeof window.requestAnimationFrame === 'function') {
+      window.requestAnimationFrame(syncMatrixTopScrollbar);
+    } else {
+      syncMatrixTopScrollbar();
+    }
 
     // Értesítési központ időbélyeg frissítése
     const notifyTime = document.getElementById('notify-server-time');
@@ -6365,6 +6377,48 @@
       });
     }
   }
+
+  // Mátrix felső vízszintes görgetősávjának szinkronizálása az alsóval
+  let isSyncingMatrixScroll = false;
+  function syncMatrixTopScrollbar() {
+    const topBar = document.getElementById('matrix-top-scrollbar');
+    const topInner = document.getElementById('matrix-top-scrollbar-inner');
+    const scrollWrap = document.getElementById('matrix-scroll-wrap');
+    const matrixTable = document.getElementById('matrix-table');
+    if (!topBar || !topInner || !scrollWrap || !matrixTable) return;
+
+    const tableWidth = matrixTable.scrollWidth || scrollWrap.scrollWidth;
+    const hasOverflow = scrollWrap.scrollWidth > scrollWrap.clientWidth + 1;
+    topInner.style.width = `${tableWidth}px`;
+    topBar.classList.toggle('is-visible', hasOverflow);
+    if (hasOverflow) {
+      topBar.scrollLeft = scrollWrap.scrollLeft;
+    }
+  }
+
+  function setupMatrixTopScrollbar() {
+    const topBar = document.getElementById('matrix-top-scrollbar');
+    const scrollWrap = document.getElementById('matrix-scroll-wrap');
+    if (!topBar || !scrollWrap) return;
+
+    topBar.addEventListener('scroll', () => {
+      if (isSyncingMatrixScroll) return;
+      isSyncingMatrixScroll = true;
+      scrollWrap.scrollLeft = topBar.scrollLeft;
+      isSyncingMatrixScroll = false;
+    });
+
+    scrollWrap.addEventListener('scroll', () => {
+      if (isSyncingMatrixScroll) return;
+      isSyncingMatrixScroll = true;
+      topBar.scrollLeft = scrollWrap.scrollLeft;
+      isSyncingMatrixScroll = false;
+    });
+
+    window.addEventListener('resize', syncMatrixTopScrollbar);
+  }
+
+  setupMatrixTopScrollbar();
 
   // Delegált modal-bezárás, toast-elrejtés és űrlap-submit védelem (inline handler kiváltása)
   document.addEventListener('click', (e) => {

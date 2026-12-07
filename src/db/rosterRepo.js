@@ -138,7 +138,14 @@ function getAllStudentsWithClass() {
     FROM students
     ORDER BY class_name COLLATE NOCASE ASC, student_name COLLATE NOCASE ASC
   `);
-  return stmt.all();
+  const rows = stmt.all();
+  const huCollator = new Intl.Collator('hu', { numeric: true });
+  return rows.sort((a, b) => {
+    const clsCmp = huCollator.compare(String(a.class_name || ''), String(b.class_name || ''));
+    if (clsCmp !== 0) return clsCmp;
+    const nameCmp = huCollator.compare(String(a.student_name || ''), String(b.student_name || ''));
+    return nameCmp !== 0 ? nameCmp : (Number(a.id) - Number(b.id));
+  });
 }
 
 /**

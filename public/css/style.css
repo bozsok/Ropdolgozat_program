@@ -2104,6 +2104,24 @@ h5 {
   background-color: #cbd5e1;
 }
 
+.admin-matrix-top-scrollbar {
+  overflow-x: auto;
+  overflow-y: hidden;
+  width: 100%;
+  height: 16px;
+  background-color: var(--surface-low, #f5f3f6);
+  border-bottom: 1px solid var(--border-color, #e4e1e5);
+  display: none;
+}
+
+.admin-matrix-top-scrollbar.is-visible {
+  display: block;
+}
+
+.admin-matrix-top-scrollbar-inner {
+  height: 1px;
+}
+
 .admin-matrix-scroll-wrap {
   overflow-x: auto;
   width: 100%;
@@ -2135,15 +2153,47 @@ h5 {
   z-index: 2;
 }
 
-.matrix-table th.col-num {
+.matrix-table th.col-num,
+.matrix-table td.col-num {
   width: 44px;
+  min-width: 44px;
+  max-width: 44px;
+  box-sizing: border-box;
   text-align: center;
+  position: sticky;
+  left: 0;
+}
+
+.matrix-table th.col-num {
+  z-index: 5;
+  background-color: var(--surface-low, #f5f3f6);
+}
+
+.matrix-table td.col-num {
+  z-index: 3;
+  background-color: #ffffff;
+}
+
+.matrix-table th.col-name,
+.matrix-table td.col-name {
+  min-width: 220px;
+  box-sizing: border-box;
+  position: sticky;
+  left: 44px;
+  border-right: 1px solid var(--border-color, #e4e1e5);
+  box-shadow: 4px 0 8px -4px rgba(15, 23, 42, 0.12);
 }
 
 .matrix-table th.col-name {
   text-align: left;
-  min-width: 220px;
   padding-left: 16px;
+  z-index: 5;
+  background-color: var(--surface-low, #f5f3f6);
+}
+
+.matrix-table td.col-name {
+  z-index: 3;
+  background-color: #ffffff;
 }
 
 .matrix-table th.matrix-q-col,
@@ -2231,6 +2281,11 @@ h5 {
 
 .matrix-table tbody tr:hover {
   background-color: rgba(245, 243, 246, 0.6);
+}
+
+.matrix-table tbody tr:hover td.col-num,
+.matrix-table tbody tr:hover td.col-name {
+  background-color: #f7f6f8;
 }
 
 /* Diák neve és avatárja */

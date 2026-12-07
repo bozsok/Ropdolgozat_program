@@ -1,6 +1,8 @@
 const crypto = require('crypto');
 const db = require('./init');
 const grader = require('../services/grader');
+
+const huNameCollator = new Intl.Collator('hu', { numeric: true });
 const settingsRepo = require('./settingsRepo');
 
 function clientError(message, status = 400) {
@@ -1222,6 +1224,12 @@ function getLiveMatrixData(sessionId) {
     GROUP BY p.id
     ORDER BY p.student_name COLLATE NOCASE ASC
   `).all(sessionId);
+
+  // Valós magyar ABC-sorrend (MTA 12. kiadás: Pálffy, Pap, Pászti, Polgár) – a mátrixhoz és minden exporthoz
+  participants.sort((a, b) => {
+    const cmp = huNameCollator.compare(String(a.student_name || ''), String(b.student_name || ''));
+    return cmp !== 0 ? cmp : (Number(a.id) - Number(b.id));
+  });
 
   // Az összes válasz egy tömbben a gyors kliensoldali rendereléshez
   const answers = db.prepare(`

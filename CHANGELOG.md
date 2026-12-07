@@ -4,6 +4,25 @@ Minden lényeges módosítás, hibajavítás és funkcióbővítés ebben a fáj
 
 ---
 
+## [1.37.31] – 2026-12-07
+
+### Tantermi mátrix UX-finomítások és valós magyar ABC-sorrend (programban és exportokban)
+
+Az 5. osztályos éles tantermi tesztelés tapasztalatai alapján továbbfejlesztett mátrix-görgetés, ragadós tanulónév-oszlop és az MTA 12. kiadás szerinti magyar betűrend minden nézetben és exportban.
+
+#### Hozzáadva (Added)
+* **Felső szinkronizált vízszintes görgetősáv a mátrix tetején ([`public/admin.html`](./public/admin.html), [`public/css/style.css`](./public/css/style.css), [`public/js/admin.js`](./public/js/admin.js)):**
+  - A táblázat tetején, közvetlenül a *Tanuló neve* fejlécsor fölött megjelenik egy kétirányúan szinkronizált vízszintes görgetősáv, kizárólag akkor, ha a táblázat vízszintesen túlcsordul, így hosszú osztálynévsoroknál nem szükséges az oldal aljára görgetni.
+* **Ragadós (`sticky`) `#` és `Tanuló neve` oszlop ([`public/css/style.css`](./public/css/style.css)):**
+  - Vízszintes görgetés közben a sorszám (`left: 0`) és a tanuló neve (`left: 44px`) rögzítve marad a képernyő bal oldalán, átlátszatlan háttérrel és finom jobb oldali elválasztó árnyékkal (`!important` nélkül).
+
+#### Javítva (Fixed)
+* **Valós magyar ABC-sorrend a mátrixban, a névsorban és minden exportban ([`src/db/sessionRepo.js`](./src/db/sessionRepo.js), [`src/db/rosterRepo.js`](./src/db/rosterRepo.js), [`test/test_audit_fixes.js`](./test/test_audit_fixes.js)):**
+  - Az SQLite ASCII-alapú `COLLATE NOCASE` rendezése kiegészült `Intl.Collator('hu', { numeric: true })` összehasonlítással (pl. *Pálffy Noel → Pap Lili → Pászti Milán → Polgár Péter*), így a tanári élő mátrix, az archívum, az Excel (`.xlsx`), az Interaktív HTML, az Egyéni értékelőlapok (`.zip`), az A4 PDF nyomtatás és a KRÉTA névsor-export egyaránt valós magyar betűrendben jelenik meg.
+  - A `test/test_audit_fixes.js` 13. tesztszakasza ellenőrzi a magyar ABC-sorrendet a mátrixban, a névsor-exportban, a HTML- és az Excel-exportban; a módosított statikus erőforrások (`style.css`, `admin.js`) cache-verziója `?v=1.37.31`-re frissült.
+
+---
+
 ## [1.37.30] – 2026-12-06
 
 ### Aktív dolgozatok adatköre (`badges:changed`), Node `>=22.13.0` egységesítés és diagnosztikai `httpStatus`

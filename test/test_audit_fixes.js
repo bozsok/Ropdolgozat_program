@@ -13,6 +13,7 @@ const quizRepo = require('../src/db/quizRepo');
 const rosterRepo = require('../src/db/rosterRepo');
 const sessionRepo = require('../src/db/sessionRepo');
 const backup = require('../src/services/backup');
+const exporter = require('../src/services/exporter');
 const quizTransfer = require('../src/services/quizTransfer');
 const diagnosticsService = require('../src/services/diagnostics');
 const initLiveHandler = require('../src/sockets/liveHandler');
@@ -1029,6 +1030,78 @@ async function runTests() {
       try { quizRepo.deleteQuiz(badgeQuiz.id); } catch {}
     }
     console.log('✓ badges:changed (adat nélkül), 401-es admin védelem és nyilvános végpontok pontos mezőkészlete igazolt.');
+
+    // -------------------------------------------------------------------------
+    // 13. TESZT: Valós magyar ABC-sorrend (MTA 12.) a mátrixban, névsorban és exportokban
+    // -------------------------------------------------------------------------
+    console.log('\n--- 13. TESZT: Magyar ABC-sorrend (Pálffy, Pap, Pászti, Polgár) mátrixban és exportban ---');
+    const abcClass = '5.hu';
+    const rawAbcNames = ['Polgár Péter', 'Pászti Milán', 'Pap Lili', 'Pálffy Noel'];
+    const expectedAbcOrder = ['Pálffy Noel', 'Pap Lili', 'Pászti Milán', 'Polgár Péter'];
+    rosterRepo.saveClassRoster(abcClass, rawAbcNames);
+
+    const allRoster = rosterRepo.getAllStudentsWithClass().filter(s => s.class_name === abcClass).map(s => s.student_name);
+    assert.deepStrictEqual(allRoster, expectedAbcOrder, 'A névsor-export magyar ABC sorrendben legyen!');
+
+    const abcStudents = rosterRepo.getStudentsByClass(abcClass);
+    const abcQuiz = quizRepo.createQuiz({
+      subject_id: 1,
+      title: 'Magyar ABC teszt',
+      subject_grade: '5',
+      questions: [{ question_type: 'SHORT', question_text: 'Teszt kérdés', correct_answer: 'ok', points: 1 }]
+    });
+    const abcSession = sessionRepo.startSession({
+      subject_id: 1,
+      grade_level: '5',
+      quiz_id: abcQuiz.id,
+      class_name: abcClass,
+      mode: 'STUDENT_PACED'
+    });
+    try {
+      // Kevert sorrendben léptetjük be a 4 diákot
+      for (const name of rawAbcNames) {
+        const st = abcStudents.find(s => s.student_name === name);
+        sessionRepo.joinSession({
+          session_id: abcSession.id,
+          student_id: st.id,
+          student_name: st.student_name,
+          pc_number: 1
+        });
+      }
+      const matrixData = sessionRepo.getLiveMatrixData(abcSession.id);
+      assert.deepStrictEqual(
+        matrixData.participants.map(p => p.student_name),
+        expectedAbcOrder,
+        'A mátrix és az exportok alapadatai magyar ABC sorrendben legyenek!'
+      );
+
+      // Interaktív HTML export sorrendjének ellenőrzése
+      const htmlOut = exporter.generateInteractiveHtml(abcSession.id);
+      const htmlPositions = expectedAbcOrder.map(n => htmlOut.indexOf(n));
+      assert.ok(htmlPositions.every(pos => pos > 0), 'Minden név szerepeljen az interaktív HTML exportban!');
+      for (let i = 1; i < htmlPositions.length; i++) {
+        assert.ok(htmlPositions[i - 1] < htmlPositions[i], 'Az interaktív HTML export sorrendje magyar ABC legyen!');
+      }
+
+      // Excel export sorrendjének ellenőrzése
+      const ExcelJS = require('exceljs');
+      const xlsxBuf = await exporter.generateExcelReport(abcSession.id);
+      const wb = new ExcelJS.Workbook();
+      await wb.xlsx.load(xlsxBuf);
+      const ws = wb.worksheets[0];
+      const xlsxNames = [];
+      ws.eachRow((row) => {
+        const val = String(row.getCell(1).text || '').trim();
+        if (expectedAbcOrder.includes(val)) xlsxNames.push(val);
+      });
+      assert.deepStrictEqual(xlsxNames, expectedAbcOrder, 'Az Excel export sorrendje magyar ABC legyen!');
+    } finally {
+      try { sessionRepo.finishSession(abcSession.id); } catch {}
+      try { sessionRepo.deleteSession(abcSession.id); } catch {}
+      try { quizRepo.deleteQuiz(abcQuiz.id); } catch {}
+      try { rosterRepo.deleteClass(abcClass); } catch {}
+    }
+    console.log('✓ Magyar ABC-sorrend igazolt a mátrixban, a névsor-exportban, a HTML- és az Excel-exportban is.');
   } finally {
     await gracefulShutdown('AUDIT_TEST_DONE');
   }

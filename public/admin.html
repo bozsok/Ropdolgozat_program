@@ -7,7 +7,7 @@
   <link rel="icon" type="image/png" href="/img/favicon.png?v=1.37.29">
   <link rel="preload" href="/fonts/nunito-sans-latin.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="/fonts/nunito-sans-latin-ext.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="/css/style.css?v=1.37.24">
+  <link rel="stylesheet" href="/css/style.css?v=1.37.31">
   <style>
     /* Admin specifikus elrendezés (Tilos az !important) */
     .admin-container {
@@ -277,8 +277,13 @@
             </div>
           </div>
 
+          <!-- Felső szinkronizált vízszintes görgetősáv (hosszú osztályoknál felülről is görgethető) -->
+          <div id="matrix-top-scrollbar" class="admin-matrix-top-scrollbar" aria-hidden="true">
+            <div id="matrix-top-scrollbar-inner" class="admin-matrix-top-scrollbar-inner"></div>
+          </div>
+
           <!-- Görgethető Táblázat Konténer -->
-          <div class="admin-matrix-scroll-wrap">
+          <div id="matrix-scroll-wrap" class="admin-matrix-scroll-wrap">
             <table id="matrix-table" class="matrix-table admin-matrix-table">
               <thead>
                 <tr id="matrix-head-row">
@@ -1959,7 +1964,7 @@
   <!-- Szkriptek -->
   <script src="/socket.io/socket.io.js"></script>
   <script src="/js/utils.js?v=1.37.28"></script>
-  <script src="/js/admin.js?v=1.37.30"></script>
+  <script src="/js/admin.js?v=1.37.31"></script>
 </body>
 </html>
 
