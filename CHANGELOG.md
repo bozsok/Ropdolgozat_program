@@ -15,12 +15,14 @@ Minden lényeges módosítás, hibajavítás és funkcióbővítés ebben a fáj
   - A kiemelt tanévjelölés álló nézetben a fejléc második sorának jobb oldalán, fekvő nézetben pedig a fejléc közepén jelenik meg.
   - A táblázat alá nagyobb eltartással nyomtatásra kész aláírási lábléc került: bal oldalon `Kelt:`, jobb oldalon szaggatott vonal alatt `Fejlesztőpedagógus`, alatta pedig a `Feladatok pendrive-on.` megjegyzés.
 * **Tiszta nyomtatási margó és kompakt fekvő táblázat a csoportos webes (`.html`) exportban ([`src/services/exporter.js`](./src/services/exporter.js)):**
-  - A `@page { margin: 0; }` és belső konténer-margó (`padding: 10mm 12mm` / álló nézetben `14mm 15mm`) beállításával nyomtatáskor (`Ctrl+P`) eltűnik a böngésző alapértelmezett felső (dátum/fájlnév) és alsó (`file:///...` elérési út) margószövege.
-  - Felfedett kérdésoszlopoknál a `@media print` kompaktabb nyomtatási betűméretet és oszlopszélességeket használ, a külső keret pedig a táblázatra került át, így a szélesebb (20–30 kérdéses) táblázatok is kilógás és oszloptörés nélkül ráférnek az A4 fekvő lapra.
+  - A `@page { size: A4 landscape; margin: 0; }` (Fejlesztő foglalkozás összecsukott nézetében `A4 portrait`) és belső konténer-margó (`padding: 10mm 12mm` / álló nézetben `14mm 15mm`) beállításával a normál csoportos export alapból fekvő tájolású, és nyomtatáskor (`Ctrl+P`) eltűnik a böngésző alapértelmezett felső (dátum/fájlnév) és alsó (`file:///...` elérési út) margószövege.
+  - Felfedett kérdésoszlopoknál a `@media print` (a `<style>` végére rendezve, `max-width: none` szabállyal) kompaktabb nyomtatási betűméretet és oszlopszélességeket használ, a külső keret pedig a táblázatra került át, így a szélesebb (20–30 kérdéses) táblázatok is kilógás és oszloptörés nélkül ráférnek az A4 fekvő lapra.
 
 #### Javítva (Fixed)
+* **Beállítások fül gombjainak működése friss bejelentkezés után ([`public/js/admin.js`](./public/js/admin.js), [`public/admin.html`](./public/admin.html)):**
+  - A sikeres PIN-bejelentkezés után mostantól lefut az `applyKpiVisibility()`, az idempotens `initSettingsHandlers()` és a `loadSettings()`, így a **Mentésfájl kiválasztása (.zip)...**, a mentés, a visszaállítás és a diagnosztikai gombok oldalfrissítés (`F5`) nélkül is azonnal működnek.
 * **Időzónabiztos tanévszámítás szeptember 1. körül ([`src/services/exporter.js`](./src/services/exporter.js), [`public/js/print-report.js`](./public/js/print-report.js), [`src/views/print-report.html`](./src/views/print-report.html)):**
-  - A tanév meghatározása a tárolt UTC időbélyeget előbb `Europe/Budapest` naptári dátumra váltja, így a budapesti idő szerint szeptember 1-jén 00:00–02:00 között indított dolgozatok is pontosan az új tanévet kapják mind a négy exportban.
+  - A tanév meghatározása a tárolt UTC időbélyeget (és numerikus epoch bemenetet) előbb `Europe/Budapest` naptári dátumra váltja, így a budapesti idő szerint szeptember 1-jén 00:00–02:00 között indított dolgozatok is pontosan az új tanévet kapják mind a négy exportban.
 
 ---
 

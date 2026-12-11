@@ -279,8 +279,11 @@
       if (res.ok && data.success) {
         updateDefaultPinWarning(Boolean(data.isDefaultPin));
         closeLoginModal();
+        applyKpiVisibility();
         setupSocket();
+        initSettingsHandlers();
         await loadInitialData();
+        loadSettings();
       } else {
         showAdminAlert('🔐 Helytelen tanári jelszó', data.message || 'A megadott tanári jelszó érvénytelen!');
         inputPin.value = '';
@@ -6304,7 +6307,10 @@
     }
   }
 
+  let settingsHandlersInitialized = false;
   function initSettingsHandlers() {
+    if (settingsHandlersInitialized) return;
+    settingsHandlersInitialized = true;
     // Ponthatár élő szövegfrissítés
     ['threshold-input-5', 'threshold-input-4', 'threshold-input-3', 'threshold-input-2'].forEach(id => {
       const el = document.getElementById(id);

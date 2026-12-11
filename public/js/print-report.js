@@ -6,8 +6,13 @@ function getPrintSchoolYearLabel(startedAt) {
   let date = null;
   if (startedAt instanceof Date && !Number.isNaN(startedAt.getTime())) {
     date = startedAt;
-  } else if (typeof startedAt === 'string' || typeof startedAt === 'number') {
-    const raw = String(startedAt).trim();
+  } else if (typeof startedAt === 'number' && Number.isFinite(startedAt)) {
+    const parsed = new Date(startedAt);
+    if (!Number.isNaN(parsed.getTime())) {
+      date = parsed;
+    }
+  } else if (typeof startedAt === 'string') {
+    const raw = startedAt.trim();
     const dateOnlyMatch = raw.match(/^(\d{4})-(\d{2})-(\d{2})$/);
     if (dateOnlyMatch) {
       const y = Number(dateOnlyMatch[1]);

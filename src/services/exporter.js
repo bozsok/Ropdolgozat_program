@@ -299,8 +299,13 @@ function getSchoolYearLabel(startedAt) {
   let date = null;
   if (startedAt instanceof Date && !Number.isNaN(startedAt.getTime())) {
     date = startedAt;
-  } else if (typeof startedAt === 'string' || typeof startedAt === 'number') {
-    const raw = String(startedAt).trim();
+  } else if (typeof startedAt === 'number' && Number.isFinite(startedAt)) {
+    const parsed = new Date(startedAt);
+    if (!Number.isNaN(parsed.getTime())) {
+      date = parsed;
+    }
+  } else if (typeof startedAt === 'string') {
+    const raw = startedAt.trim();
     const dateOnlyMatch = raw.match(/^(\d{4})-(\d{2})-(\d{2})$/);
     if (dateOnlyMatch) {
       const y = Number(dateOnlyMatch[1]);
@@ -680,34 +685,6 @@ function generateInteractiveHtml(sessionId) {
     tr.row-hidden .row-privacy-btn .icon-eye-open { display: none; }
     tr.row-hidden .row-privacy-btn .icon-eye-off { display: block; }
 
-    @page { margin: 0; }
-    @media print {
-      body { background: #ffffff; padding: 0; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-      .container { box-shadow: none; padding: 10mm 12mm; max-width: none; overflow: visible; }
-      body.questions-collapsed .container { padding: 14mm 15mm; }
-      .toolbar, .hover-card { display: none; }
-      .table-wrapper { overflow: visible; border: none; border-radius: 0; }
-      table { border: 1px solid #cbd5e1; }
-      th.col-name, td.col-name { position: static; }
-      tr:not(.row-hidden) .row-privacy-btn { display: none; }
-      tr.row-hidden .row-privacy-btn { border: none; background: transparent; color: #94a3b8; }
-      body:not(.questions-collapsed) table { font-size: 0.72rem; }
-      body:not(.questions-collapsed) th,
-      body:not(.questions-collapsed) td { padding: 4px 3px; }
-      body:not(.questions-collapsed) th.col-name,
-      body:not(.questions-collapsed) td.col-name { min-width: 120px; width: auto; }
-      body:not(.questions-collapsed) th.q-col,
-      body:not(.questions-collapsed) td.ans-cell { min-width: 24px; width: auto; padding: 4px 2px; }
-      body:not(.questions-collapsed) th.col-score,
-      body:not(.questions-collapsed) td.col-score { min-width: 56px; width: auto; }
-      body:not(.questions-collapsed) th.col-percent,
-      body:not(.questions-collapsed) td.col-percent { min-width: 40px; width: auto; }
-      body:not(.questions-collapsed) th.col-grade,
-      body:not(.questions-collapsed) td.col-grade,
-      body.is-fejleszto:not(.questions-collapsed) th.col-grade,
-      body.is-fejleszto:not(.questions-collapsed) td.col-grade { min-width: 58px; width: auto; }
-    }
-
     /* Lebegő hover részletező kártya */
     .hover-card { position: fixed; z-index: 9999; display: none; max-width: 420px; min-width: 240px; background: #ffffff; border: 1px solid #cbd5e1; border-radius: 10px; box-shadow: 0 14px 32px rgba(15, 23, 42, 0.22); padding: 12px 14px; pointer-events: none; text-align: left; font-size: 0.88rem; line-height: 1.45; }
     .hover-card.visible { display: block; }
@@ -752,6 +729,34 @@ function generateInteractiveHtml(sessionId) {
     .fejleszto-sign-box { width: 220px; text-align: center; }
     .fejleszto-sign-line { border-top: 1px dashed #334155; padding-top: 6px; font-size: 0.92rem; color: #1e293b; }
     .fejleszto-note { margin-top: 68px; font-size: 0.92rem; color: #334155; }
+
+    @page { size: A4 landscape; margin: 0; }
+    @media print {
+      body { background: #ffffff; padding: 0; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+      .container { box-shadow: none; padding: 10mm 12mm; max-width: none; overflow: visible; }
+      body.questions-collapsed .container { padding: 14mm 15mm; max-width: none; }
+      .toolbar, .hover-card { display: none; }
+      .table-wrapper { overflow: visible; border: none; border-radius: 0; }
+      table { border: 1px solid #cbd5e1; }
+      th.col-name, td.col-name { position: static; }
+      tr:not(.row-hidden) .row-privacy-btn { display: none; }
+      tr.row-hidden .row-privacy-btn { border: none; background: transparent; color: #94a3b8; }
+      body:not(.questions-collapsed) table { font-size: 0.72rem; }
+      body:not(.questions-collapsed) th,
+      body:not(.questions-collapsed) td { padding: 4px 3px; }
+      body:not(.questions-collapsed) th.col-name,
+      body:not(.questions-collapsed) td.col-name { min-width: 120px; width: auto; }
+      body:not(.questions-collapsed) th.q-col,
+      body:not(.questions-collapsed) td.ans-cell { min-width: 24px; width: auto; padding: 4px 2px; }
+      body:not(.questions-collapsed) th.col-score,
+      body:not(.questions-collapsed) td.col-score { min-width: 56px; width: auto; }
+      body:not(.questions-collapsed) th.col-percent,
+      body:not(.questions-collapsed) td.col-percent { min-width: 40px; width: auto; }
+      body:not(.questions-collapsed) th.col-grade,
+      body:not(.questions-collapsed) td.col-grade,
+      body.is-fejleszto:not(.questions-collapsed) th.col-grade,
+      body.is-fejleszto:not(.questions-collapsed) td.col-grade { min-width: 58px; width: auto; }
+    }
   </style>
   ${isFejleszto ? '<style id="print-page-orientation">@page { size: A4 portrait; margin: 0; }</style>' : ''}
 </head>
