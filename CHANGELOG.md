@@ -4,6 +4,26 @@ Minden lényeges módosítás, hibajavítás és funkcióbővítés ebben a fáj
 
 ---
 
+## [1.37.36] – 2026-12-11
+
+### Fejlesztő foglalkozás álló webes export és időzónabiztos tanévszámítás
+
+#### Hozzáadva (Added)
+* **Fejlesztő foglalkozás nyomtatható álló webes (`.html`) export ([`src/services/exporter.js`](./src/services/exporter.js)):**
+  - Kizárólag a *Fejlesztő foglalkozás* tantárgy webes exportjában megjelent a `Keresés név szerint...` mező mellett egy **Felfedés / Elrejtés** gomb.
+  - Alapértelmezésben a kérdésoszlopok és a színmagyarázat rejtve vannak (`questions-collapsed`), csak a `Tanuló neve`, `Összpont`, `%` és `Érdemjegy` oszlopok látszanak **álló A4 formátumban** (`max-width: 794px`, nyomtatásban `@page { size: A4 portrait; margin: 0; }`); felfedéskor a kérdések és a fekvő nyomtatás visszaállíthatók.
+  - A kiemelt tanévjelölés álló nézetben a fejléc második sorának jobb oldalán, fekvő nézetben pedig a fejléc közepén jelenik meg.
+  - A táblázat alá nagyobb eltartással nyomtatásra kész aláírási lábléc került: bal oldalon `Kelt:`, jobb oldalon szaggatott vonal alatt `Fejlesztőpedagógus`, alatta pedig a `Feladatok pendrive-on.` megjegyzés.
+* **Tiszta nyomtatási margó és kompakt fekvő táblázat a csoportos webes (`.html`) exportban ([`src/services/exporter.js`](./src/services/exporter.js)):**
+  - A `@page { margin: 0; }` és belső konténer-margó (`padding: 10mm 12mm` / álló nézetben `14mm 15mm`) beállításával nyomtatáskor (`Ctrl+P`) eltűnik a böngésző alapértelmezett felső (dátum/fájlnév) és alsó (`file:///...` elérési út) margószövege.
+  - Felfedett kérdésoszlopoknál a `@media print` kompaktabb nyomtatási betűméretet és oszlopszélességeket használ, a külső keret pedig a táblázatra került át, így a szélesebb (20–30 kérdéses) táblázatok is kilógás és oszloptörés nélkül ráférnek az A4 fekvő lapra.
+
+#### Javítva (Fixed)
+* **Időzónabiztos tanévszámítás szeptember 1. körül ([`src/services/exporter.js`](./src/services/exporter.js), [`public/js/print-report.js`](./public/js/print-report.js), [`src/views/print-report.html`](./src/views/print-report.html)):**
+  - A tanév meghatározása a tárolt UTC időbélyeget előbb `Europe/Budapest` naptári dátumra váltja, így a budapesti idő szerint szeptember 1-jén 00:00–02:00 között indított dolgozatok is pontosan az új tanévet kapják mind a négy exportban.
+
+---
+
 ## [1.37.35] – 2026-12-11
 
 ### Exportfájlok bővítése: adatvédelmi sor-elrejtés, részpontszám-jelölés és tanév-megjelenítés

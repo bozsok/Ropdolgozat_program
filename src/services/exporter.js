@@ -292,22 +292,53 @@ function formatPointsHu(val) {
 }
 
 /**
- * Magyar köznevelési tanév kiszámítása a dolgozat indítási dátuma alapján (szeptember 1. fordulónap)
+ * Magyar köznevelési tanév kiszámítása a dolgozat indítási dátuma alapján
+ * (Europe/Budapest naptári dátumra váltva, szeptember 1. fordulónappal).
  */
 function getSchoolYearLabel(startedAt) {
-  let year;
-  let month;
-  if (startedAt) {
-    const m = String(startedAt).match(/^(\d{4})-(\d{2})-(\d{2})/);
-    if (m) {
-      year = Number(m[1]);
-      month = Number(m[2]);
+  let date = null;
+  if (startedAt instanceof Date && !Number.isNaN(startedAt.getTime())) {
+    date = startedAt;
+  } else if (typeof startedAt === 'string' || typeof startedAt === 'number') {
+    const raw = String(startedAt).trim();
+    const dateOnlyMatch = raw.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    if (dateOnlyMatch) {
+      const y = Number(dateOnlyMatch[1]);
+      const mo = Number(dateOnlyMatch[2]);
+      if (y && mo >= 1 && mo <= 12) {
+        const startYear = mo >= 9 ? y : y - 1;
+        return `${startYear}–${startYear + 1}. tanév`;
+      }
+    } else if (raw) {
+      // Az SQLite CURRENT_TIMESTAMP formátuma (YYYY-MM-DD HH:MM:SS) UTC-ben tárolt
+      const normalized = /^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}(:\d{2}(\.\d+)?)?$/.test(raw)
+        ? `${raw.replace(' ', 'T')}Z`
+        : raw;
+      const parsed = new Date(normalized);
+      if (!Number.isNaN(parsed.getTime())) {
+        date = parsed;
+      }
     }
   }
+  if (!date) date = new Date();
+
+  let year;
+  let month;
+  try {
+    const parts = new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'Europe/Budapest',
+      year: 'numeric',
+      month: '2-digit'
+    }).formatToParts(date);
+    year = Number(parts.find(p => p.type === 'year')?.value);
+    month = Number(parts.find(p => p.type === 'month')?.value);
+  } catch {
+    year = date.getFullYear();
+    month = date.getMonth() + 1;
+  }
   if (!year || !month || month < 1 || month > 12) {
-    const now = new Date();
-    year = now.getFullYear();
-    month = now.getMonth() + 1;
+    year = date.getFullYear();
+    month = date.getMonth() + 1;
   }
   const startYear = month >= 9 ? year : year - 1;
   return `${startYear}–${startYear + 1}. tanév`;
@@ -586,6 +617,7 @@ function generateInteractiveHtml(sessionId) {
     questions: questionsMeta,
     diffs: cellDiffMap
   });
+  const isFejleszto = Number(session.subject_id) === 3 || String(session.subject_name || '').toLowerCase().includes('fejlesztő');
 
   return `<!DOCTYPE html>
 <html lang="hu">
@@ -605,9 +637,11 @@ function generateInteractiveHtml(sessionId) {
     .header-right { text-align: right; }
     .header-group-label { font-size: 1.15rem; font-weight: 700; color: #1e293b; }
     .toolbar { display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; flex-wrap: wrap; gap: 12px; }
+    .toolbar-left { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
     .toolbar-hint { font-size: 0.85rem; color: #64748b; }
     .btn { padding: 8px 16px; font-weight: 600; border-radius: 6px; border: 1px solid #cbd5e1; background: #f1f5f9; cursor: pointer; }
     .btn:hover { background: #e2e8f0; }
+    .btn-toggle-questions.is-expanded { background: #dbeafe; border-color: #93c5fd; color: #1e40af; }
     .table-wrapper { width: 100%; overflow-x: auto; border: 1px solid #e2e8f0; border-radius: 8px; }
     table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 0.92rem; }
     th, td { border-right: 1px solid #e2e8f0; border-bottom: 1px solid #e2e8f0; padding: 8px 10px; text-align: center; white-space: nowrap; }
@@ -646,14 +680,32 @@ function generateInteractiveHtml(sessionId) {
     tr.row-hidden .row-privacy-btn .icon-eye-open { display: none; }
     tr.row-hidden .row-privacy-btn .icon-eye-off { display: block; }
 
+    @page { margin: 0; }
     @media print {
       body { background: #ffffff; padding: 0; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-      .container { box-shadow: none; padding: 0; max-width: none; overflow: visible; }
+      .container { box-shadow: none; padding: 10mm 12mm; max-width: none; overflow: visible; }
+      body.questions-collapsed .container { padding: 14mm 15mm; }
       .toolbar, .hover-card { display: none; }
-      .table-wrapper { overflow: visible; border-radius: 0; }
+      .table-wrapper { overflow: visible; border: none; border-radius: 0; }
+      table { border: 1px solid #cbd5e1; }
       th.col-name, td.col-name { position: static; }
       tr:not(.row-hidden) .row-privacy-btn { display: none; }
       tr.row-hidden .row-privacy-btn { border: none; background: transparent; color: #94a3b8; }
+      body:not(.questions-collapsed) table { font-size: 0.72rem; }
+      body:not(.questions-collapsed) th,
+      body:not(.questions-collapsed) td { padding: 4px 3px; }
+      body:not(.questions-collapsed) th.col-name,
+      body:not(.questions-collapsed) td.col-name { min-width: 120px; width: auto; }
+      body:not(.questions-collapsed) th.q-col,
+      body:not(.questions-collapsed) td.ans-cell { min-width: 24px; width: auto; padding: 4px 2px; }
+      body:not(.questions-collapsed) th.col-score,
+      body:not(.questions-collapsed) td.col-score { min-width: 56px; width: auto; }
+      body:not(.questions-collapsed) th.col-percent,
+      body:not(.questions-collapsed) td.col-percent { min-width: 40px; width: auto; }
+      body:not(.questions-collapsed) th.col-grade,
+      body:not(.questions-collapsed) td.col-grade,
+      body.is-fejleszto:not(.questions-collapsed) th.col-grade,
+      body.is-fejleszto:not(.questions-collapsed) td.col-grade { min-width: 58px; width: auto; }
     }
 
     /* Lebegő hover részletező kártya */
@@ -681,9 +733,29 @@ function generateInteractiveHtml(sessionId) {
     .export-answer-multi-item { display: inline-flex; align-items: center; background: rgba(255,255,255,0.75); border: 1px solid rgba(148,163,184,0.45); border-radius: 5px; padding: 2px 6px; }
     .export-img-missing, .export-empty-ans { font-style: italic; color: #64748b; }
     .export-or-sep { font-style: italic; color: #64748b; margin: 0 2px; }
+
+    /* Fejlesztő foglalkozás: álló összefoglaló nézet, kérdések elrejtése és aláírási lábléc */
+    body.is-fejleszto th.col-grade, body.is-fejleszto td.col-grade { min-width: 96px; width: 96px; }
+    .header-school-year { font-size: 1.3rem; font-weight: 800; color: #1e293b; letter-spacing: -0.01em; white-space: nowrap; }
+    body.questions-collapsed .container { max-width: 794px; }
+    body.questions-collapsed .report-header { row-gap: 36px; padding-bottom: 22px; margin-bottom: 28px; }
+    body.questions-collapsed .header-left { order: 1; width: 100%; }
+    body.questions-collapsed .header-right { order: 2; width: auto; text-align: left; margin-top: 4px; }
+    body.questions-collapsed .header-school-year { order: 3; margin-left: auto; text-align: right; margin-top: 4px; }
+    body.questions-collapsed th.q-col,
+    body.questions-collapsed td.ans-cell,
+    body.questions-collapsed .export-legend,
+    body.questions-collapsed .toolbar-hint { display: none; }
+    .fejleszto-footer { margin-top: 156px; padding: 0 4px; color: #1e293b; break-inside: avoid; page-break-inside: avoid; }
+    .fejleszto-sign-row { display: flex; justify-content: space-between; align-items: flex-end; gap: 32px; }
+    .fejleszto-kelt { font-size: 0.95rem; font-weight: 500; }
+    .fejleszto-sign-box { width: 220px; text-align: center; }
+    .fejleszto-sign-line { border-top: 1px dashed #334155; padding-top: 6px; font-size: 0.92rem; color: #1e293b; }
+    .fejleszto-note { margin-top: 68px; font-size: 0.92rem; color: #334155; }
   </style>
+  ${isFejleszto ? '<style id="print-page-orientation">@page { size: A4 portrait; margin: 0; }</style>' : ''}
 </head>
-<body>
+<body${isFejleszto ? ' class="is-fejleszto questions-collapsed"' : ''}>
   <svg xmlns="http://www.w3.org/2000/svg" style="display:none;" aria-hidden="true">
     <symbol id="export-icon-eye" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
       <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/>
@@ -705,14 +777,18 @@ function generateInteractiveHtml(sessionId) {
           <div class="header-meta">Tantárgy: <strong>${escapeHtml(session.subject_name)}</strong> | Évfolyam: <strong>${escapeHtml(session.grade_level)}. évfolyam</strong></div>
         </div>
       </div>
+      ${isFejleszto ? `<div class="header-school-year">${escapeHtml(schoolYearLabel)}</div>` : ''}
       <div class="header-right">
         <div class="header-group-label">Csoportos eredménytábla</div>
-        <div class="header-meta"><strong>${escapeHtml(schoolYearLabel)}</strong> | Résztvevők: <strong>${participants.length} tanuló</strong> | Dátum: <strong>${escapeHtml(todayFormatted)}</strong></div>
+        <div class="header-meta">${isFejleszto ? '' : `<strong>${escapeHtml(schoolYearLabel)}</strong> | `}Résztvevők: <strong>${participants.length} tanuló</strong> | Dátum: <strong>${escapeHtml(todayFormatted)}</strong></div>
       </div>
     </div>
 
     <div class="toolbar">
-      <input type="text" id="filter-input" placeholder="🔍 Keresés név szerint..." style="padding: 8px 12px; border: 1px solid #cbd5e1; border-radius: 6px; width: 250px;">
+      <div class="toolbar-left">
+        <input type="text" id="filter-input" placeholder="🔍 Keresés név szerint..." style="padding: 8px 12px; border: 1px solid #cbd5e1; border-radius: 6px; width: 250px;">
+        ${isFejleszto ? '<button type="button" id="btn-toggle-questions" class="btn btn-toggle-questions" aria-pressed="false" title="Kérdésoszlopok felfedése vagy elrejtése">Felfedés / Elrejtés</button>' : ''}
+      </div>
       <span class="toolbar-hint">💡 Vidd az egeret egy sorszám vagy pontszám fölé a kérdés és a válaszok megtekintéséhez.</span>
       <button id="btn-anon" class="btn">🕶️ Anonim mód (Nevek elrejtése)</button>
     </div>
@@ -725,7 +801,7 @@ function generateInteractiveHtml(sessionId) {
             ${questions.map((q, idx) => `<th class="q-col" tabindex="0" data-qidx="${idx}">${idx + 1}</th>`).join('')}
             <th class="col-score">Összpont</th>
             <th class="col-percent">%</th>
-            <th class="col-grade">Jegy</th>
+            <th class="col-grade">${isFejleszto ? 'Érdemjegy' : 'Jegy'}</th>
           </tr>
         </thead>
         <tbody>
@@ -764,6 +840,16 @@ function generateInteractiveHtml(sessionId) {
       <span class="export-legend-item"><span class="export-legend-swatch swatch-wrong" aria-hidden="true"></span>Hibás (0 pont)</span>
       <span class="export-legend-item"><span class="export-legend-swatch swatch-unanswered" aria-hidden="true"></span>Nincs válasz</span>
     </div>
+    ${isFejleszto ? `
+    <div class="fejleszto-footer">
+      <div class="fejleszto-sign-row">
+        <div class="fejleszto-kelt">Kelt:</div>
+        <div class="fejleszto-sign-box">
+          <div class="fejleszto-sign-line">Fejlesztőpedagógus</div>
+        </div>
+      </div>
+      <div class="fejleszto-note">Feladatok pendrive-on.</div>
+    </div>` : ''}
   </div>
 
   <div id="export-hover-card" class="hover-card" role="tooltip" aria-hidden="true"></div>
@@ -865,6 +951,22 @@ function generateInteractiveHtml(sessionId) {
         if (hidden) hideHoverCard();
       });
     });
+
+    const btnToggleQuestions = document.getElementById('btn-toggle-questions');
+    const printPageStyle = document.getElementById('print-page-orientation');
+    if (btnToggleQuestions) {
+      btnToggleQuestions.addEventListener('click', () => {
+        const collapsed = document.body.classList.toggle('questions-collapsed');
+        btnToggleQuestions.classList.toggle('is-expanded', !collapsed);
+        btnToggleQuestions.setAttribute('aria-pressed', collapsed ? 'false' : 'true');
+        if (collapsed) hideHoverCard();
+        if (printPageStyle) {
+          printPageStyle.textContent = collapsed
+            ? '@page { size: A4 portrait; margin: 0; }'
+            : '@page { size: A4 landscape; margin: 0; }';
+        }
+      });
+    }
 
     btnAnon.addEventListener('click', () => {
       isAnon = !isAnon;

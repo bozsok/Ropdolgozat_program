@@ -3,19 +3,48 @@
  */
 
 function getPrintSchoolYearLabel(startedAt) {
-  let year;
-  let month;
-  if (startedAt) {
-    const m = String(startedAt).match(/^(\d{4})-(\d{2})-(\d{2})/);
-    if (m) {
-      year = Number(m[1]);
-      month = Number(m[2]);
+  let date = null;
+  if (startedAt instanceof Date && !Number.isNaN(startedAt.getTime())) {
+    date = startedAt;
+  } else if (typeof startedAt === 'string' || typeof startedAt === 'number') {
+    const raw = String(startedAt).trim();
+    const dateOnlyMatch = raw.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    if (dateOnlyMatch) {
+      const y = Number(dateOnlyMatch[1]);
+      const mo = Number(dateOnlyMatch[2]);
+      if (y && mo >= 1 && mo <= 12) {
+        const startYear = mo >= 9 ? y : y - 1;
+        return `${startYear}–${startYear + 1}. tanév`;
+      }
+    } else if (raw) {
+      const normalized = /^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}(:\d{2}(\.\d+)?)?$/.test(raw)
+        ? `${raw.replace(' ', 'T')}Z`
+        : raw;
+      const parsed = new Date(normalized);
+      if (!Number.isNaN(parsed.getTime())) {
+        date = parsed;
+      }
     }
   }
+  if (!date) date = new Date();
+
+  let year;
+  let month;
+  try {
+    const parts = new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'Europe/Budapest',
+      year: 'numeric',
+      month: '2-digit'
+    }).formatToParts(date);
+    year = Number(parts.find(p => p.type === 'year')?.value);
+    month = Number(parts.find(p => p.type === 'month')?.value);
+  } catch {
+    year = date.getFullYear();
+    month = date.getMonth() + 1;
+  }
   if (!year || !month || month < 1 || month > 12) {
-    const now = new Date();
-    year = now.getFullYear();
-    month = now.getMonth() + 1;
+    year = date.getFullYear();
+    month = date.getMonth() + 1;
   }
   const startYear = month >= 9 ? year : year - 1;
   return `${startYear}–${startYear + 1}. tanév`;
