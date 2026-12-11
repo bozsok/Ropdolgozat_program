@@ -7,7 +7,7 @@
   <link rel="icon" type="image/png" href="/img/favicon.png?v=1.37.29">
   <link rel="preload" href="/fonts/nunito-sans-latin.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="/fonts/nunito-sans-latin-ext.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="/css/style.css?v=1.37.31">
+  <link rel="stylesheet" href="/css/style.css?v=1.37.32">
   <style>
     /* Admin specifikus elrendezés (Tilos az !important) */
     .admin-container {
@@ -1221,6 +1221,11 @@
         </button>
       </div>
       <div style="padding: 6px 0 16px 0; color: var(--text-main, #1b1b1e); line-height: 1.6; font-size: 0.95rem;">
+        <div id="finish-session-summary-box" class="finish-session-summary-box">
+          <div class="finish-session-summary-label">Lezárandó dolgozat</div>
+          <div id="finish-session-title" class="finish-session-summary-title">–</div>
+          <div id="finish-session-meta" class="finish-session-summary-meta"></div>
+        </div>
         <p style="margin-bottom: 12px;">
           A lezárás után a tanulók már <strong>nem küldhetnek be további válaszokat</strong>, és az eredmények véglegessé válnak.
         </p>
@@ -1819,9 +1824,20 @@
             <h3 id="qd-modal-title" class="card-title">❓ 1. kérdés részletei</h3>
             <p id="qd-modal-subtitle" class="card-subtitle">Feleletválasztó (ABCD) • 1 pont</p>
           </div>
-          <button type="button" class="calm-modal-close-btn" data-close-modal="modal-question-detail" title="Bezárás">
-            <span class="material-symbols-outlined">close</span>
-          </button>
+          <div style="display: flex; align-items: center; gap: 10px;">
+            <div class="qd-nav-controls" aria-label="Kérdések közötti navigáció">
+              <button type="button" id="btn-qd-prev" class="qd-nav-btn" title="Előző kérdés (Balra nyíl)">
+                <span class="material-symbols-outlined">chevron_left</span>
+              </button>
+              <span id="qd-modal-nav-counter" class="qd-nav-counter">1 / 1</span>
+              <button type="button" id="btn-qd-next" class="qd-nav-btn" title="Következő kérdés (Jobbra nyíl)">
+                <span class="material-symbols-outlined">chevron_right</span>
+              </button>
+            </div>
+            <button type="button" class="calm-modal-close-btn" data-close-modal="modal-question-detail" title="Bezárás">
+              <span class="material-symbols-outlined">close</span>
+            </button>
+          </div>
         </div>
       </div>
 
@@ -1964,7 +1980,7 @@
   <!-- Szkriptek -->
   <script src="/socket.io/socket.io.js"></script>
   <script src="/js/utils.js?v=1.37.28"></script>
-  <script src="/js/admin.js?v=1.37.31"></script>
+  <script src="/js/admin.js?v=1.37.32"></script>
 </body>
 </html>
 

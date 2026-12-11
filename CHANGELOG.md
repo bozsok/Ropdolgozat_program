@@ -4,6 +4,24 @@ Minden lényeges módosítás, hibajavítás és funkcióbővítés ebben a fáj
 
 ---
 
+## [1.37.32] – 2026-12-11
+
+### Tanári mátrix UX-bővítések: beírós feladatok jelölése, kérdésmodál-léptetés és lezárási összefoglaló
+
+Az újabb éles tantermi próba tapasztalatai alapján elkészült három tanári munkafolyamatot gyorsító és téves lezárást megelőző fejlesztés.
+
+#### Hozzáadva (Added)
+* **Beírós (`SHORT`) feladatok jelölése a mátrix fejlécében ([`public/js/admin.js`](./public/js/admin.js), [`public/css/style.css`](./public/css/style.css)):**
+  - A rövid szöveges (részpontozható) feladatok sorszáma mellett kis ceruza ikon (`Material Symbols Outlined: edit`) és finom alsó kiemelő vonal jelenik meg, a tooltip pedig kiegészül a `[Beírós feladat – részpont adható]` jelzéssel.
+* **Előre / Vissza léptetés a kérdésrészletező modálban ([`public/admin.html`](./public/admin.html), [`public/js/admin.js`](./public/js/admin.js), [`public/css/style.css`](./public/css/style.css)):**
+  - A `modal-question-detail` fejlécében balra/jobbra nyíl gombok (`#btn-qd-prev`, `#btn-qd-next`) és kérdésszámláló (`#qd-modal-nav-counter`) segítségével bezárás nélkül lehet lépkedni a kérdések között, a billentyűzet Balra / Jobbra nyilaival is (módosító billentyűk kizárásával).
+* **Lezárandó dolgozat egyértelmű kijelzése a megerősítő modálban ([`public/admin.html`](./public/admin.html), [`public/js/admin.js`](./public/js/admin.js), [`public/css/style.css`](./public/css/style.css)):**
+  - A `modal-confirm-finish` ablak tetején kiemelt doboz mutatja a lezárandó dolgozat címét, tantárgyát, osztályát/évfolyamát és az adott dolgozathoz tartozó résztvevőszámot.
+* **Cache-verzió frissítése (`?v=1.37.32`):**
+  - A módosított `style.css` és `admin.js` hivatkozások `?v=1.37.32`-re frissültek a nézetekben.
+
+---
+
 ## [1.37.31] – 2026-12-07
 
 ### Tantermi mátrix UX-finomítások és valós magyar ABC-sorrend (programban és exportokban)

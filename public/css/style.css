@@ -2217,6 +2217,103 @@ h5 {
   color: var(--primary, #3b82f6);
 }
 
+.matrix-q-head-inner {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+}
+
+.matrix-q-short-icon {
+  font-size: 13px;
+  line-height: 1;
+  color: var(--primary, #a33900);
+  text-transform: none;
+  letter-spacing: 0;
+}
+
+.matrix-table th.matrix-q-col.matrix-q-short {
+  box-shadow: inset 0 -2px 0 var(--primary, #a33900);
+}
+
+.qd-nav-controls {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background-color: var(--surface-low, #f5f3f6);
+  border: 1px solid var(--border-color, #e4e1e5);
+  border-radius: 10px;
+  padding: 3px 6px;
+}
+
+.qd-nav-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border: none;
+  border-radius: 8px;
+  background-color: #ffffff;
+  color: var(--text-main, #1b1b1e);
+  cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.qd-nav-btn:hover:not(:disabled) {
+  background-color: var(--primary-light, #ffede6);
+  color: var(--primary, #a33900);
+}
+
+.qd-nav-btn:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+.qd-nav-btn .material-symbols-outlined {
+  font-size: 20px;
+}
+
+.qd-nav-counter {
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: var(--text-muted, #5a4138);
+  min-width: 44px;
+  text-align: center;
+  user-select: none;
+}
+
+.finish-session-summary-box {
+  background-color: #fff7ed;
+  border: 1px solid #fed7aa;
+  border-left: 4px solid var(--danger, #dc2626);
+  border-radius: var(--radius-md, 10px);
+  padding: 12px 14px;
+  margin-bottom: 14px;
+}
+
+.finish-session-summary-label {
+  font-size: 0.72rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--danger, #dc2626);
+  margin-bottom: 4px;
+}
+
+.finish-session-summary-title {
+  font-size: 1.05rem;
+  font-weight: 800;
+  color: var(--text-main, #1b1b1e);
+  line-height: 1.3;
+}
+
+.finish-session-summary-meta {
+  margin-top: 4px;
+  font-size: 0.86rem;
+  color: var(--text-muted, #5a4138);
+}
+
 .matrix-table th.col-pc,
 .matrix-table td.col-pc {
   width: 65px;

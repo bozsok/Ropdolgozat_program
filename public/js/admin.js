@@ -896,10 +896,15 @@
     const rawTpIdx = isActiveTp ? (Number(session.current_question_index) || 0) : -1;
     const activeTpIdx = (isActiveTp && rawTpIdx < questions.length) ? Math.max(0, rawTpIdx) : -1;
 
-    // Fejléc sor összeállítása (Calm Learner Mátrix)
-    const qColsHtml = questions.map((q, idx) => `
-      <th class="matrix-q-col col-question ${idx === activeTpIdx ? 'tp-active-col' : ''}" data-q-idx="${idx}" title="${escapeHtml(q.question_text || `${idx + 1}. kérdés`)}">${idx + 1}</th>
-    `).join('');
+    // Fejléc sor összeállítása (Calm Learner Mátrix – beírós feladatok jelölése kis ceruza ikonnal)
+    const qColsHtml = questions.map((q, idx) => {
+      const isShort = Boolean(q && q.question_type === 'SHORT');
+      const baseTitle = q.question_text || `${idx + 1}. kérdés`;
+      const tooltip = isShort ? `[Beírós feladat – részpont adható] ${baseTitle}` : baseTitle;
+      return `
+      <th class="matrix-q-col col-question ${idx === activeTpIdx ? 'tp-active-col' : ''} ${isShort ? 'matrix-q-short' : ''}" data-q-idx="${idx}" title="${escapeHtml(tooltip)}"><span class="matrix-q-head-inner"><span>${idx + 1}</span>${isShort ? '<span class="material-symbols-outlined matrix-q-short-icon" aria-label="Beírós feladat">edit</span>' : ''}</span></th>
+    `;
+    }).join('');
 
     matrixHeadRow.innerHTML = `
       <th class="col-num">#</th>
@@ -1183,14 +1188,44 @@
     }
   }
 
-  let openQdState = null; // { questionId, qNum, highlightParticipantId }
+  let openQdState = null; // { questionId, qNum, highlightParticipantId, matrixData }
+
+  function navigateQuestionDetail(delta) {
+    if (!openQdState) return;
+    const activeData = lastMatrixData || openQdState.matrixData;
+    const questions = activeData && Array.isArray(activeData.questions) ? activeData.questions : [];
+    if (questions.length === 0) return;
+
+    const currentIdx = questions.findIndex(item => String(item.id) === String(openQdState.questionId));
+    if (currentIdx === -1) return;
+    const nextIdx = currentIdx + delta;
+    if (nextIdx < 0 || nextIdx >= questions.length) return;
+
+    openQuestionDetailModal(questions[nextIdx], nextIdx + 1, activeData, null, true);
+    const bodyEl = document.querySelector('#modal-question-detail .qd-modal-body');
+    if (bodyEl) bodyEl.scrollTop = 0;
+  }
 
   /**
    * Kérdés és Tanulói Válaszok Részletező Modál Megnyitása (aktív dolgozatnál beépített 3 gombos pontozással)
    */
   function openQuestionDetailModal(q, qNum, matrixData, highlightParticipantId = null, keepOpen = false) {
     if (!q) return;
-    openQdState = { questionId: q.id, qNum, highlightParticipantId };
+    openQdState = { questionId: q.id, qNum, highlightParticipantId, matrixData };
+
+    // Előre/Vissza navigációs gombok frissítése
+    const navQuestions = (matrixData && Array.isArray(matrixData.questions)) ? matrixData.questions : [];
+    const navIdx = navQuestions.findIndex(item => String(item.id) === String(q.id));
+    const btnQdPrev = document.getElementById('btn-qd-prev');
+    const btnQdNext = document.getElementById('btn-qd-next');
+    const qdCounter = document.getElementById('qd-modal-nav-counter');
+    if (btnQdPrev) btnQdPrev.disabled = navIdx <= 0;
+    if (btnQdNext) btnQdNext.disabled = navIdx === -1 || navIdx >= navQuestions.length - 1;
+    if (qdCounter) {
+      qdCounter.textContent = navQuestions.length > 0 && navIdx !== -1
+        ? `${navIdx + 1} / ${navQuestions.length}`
+        : `${qNum}`;
+    }
 
     // 1. Cím és típus / pontszám
     const titleEl = document.getElementById('qd-modal-title');
@@ -1702,6 +1737,33 @@
   // Dolgozat befejezése (Finish gomb a jobb felső sarokban)
   btnFinishSession.addEventListener('click', () => {
     if (!currentSessionId) return;
+    const isCurrentMatrix = Boolean(
+      lastMatrixData && lastMatrixData.session && String(lastMatrixData.session.id) === String(currentSessionId)
+    );
+    const sess = isCurrentMatrix
+      ? lastMatrixData.session
+      : (activeSessionsList.find(s => String(s.id) === String(currentSessionId)) || null);
+    const titleEl = document.getElementById('finish-session-title');
+    const metaEl = document.getElementById('finish-session-meta');
+    if (titleEl) {
+      titleEl.textContent = (sess && sess.quiz_title)
+        ? sess.quiz_title
+        : (liveSessionTitle ? liveSessionTitle.textContent : `Dolgozat #${currentSessionId}`);
+    }
+    if (metaEl) {
+      const parts = [];
+      if (sess && sess.subject_name) parts.push(sess.subject_name);
+      if (sess && sess.class_name) {
+        parts.push(sess.class_name);
+      } else if (sess && sess.grade_level) {
+        parts.push(`${sess.grade_level}. évfolyam`);
+      }
+      const pCount = (isCurrentMatrix && Array.isArray(lastMatrixData.participants))
+        ? lastMatrixData.participants.length
+        : (sess && typeof sess.participant_count === 'number' ? sess.participant_count : null);
+      if (pCount !== null) parts.push(`${pCount} tanuló`);
+      metaEl.textContent = parts.join(' • ');
+    }
     openModal('modal-confirm-finish');
   });
 
@@ -6419,6 +6481,27 @@
   }
 
   setupMatrixTopScrollbar();
+
+  // Kérdésrészletező modal Előre / Vissza gombjai és billentyűzet-navigációja
+  const btnQdPrevGlobal = document.getElementById('btn-qd-prev');
+  const btnQdNextGlobal = document.getElementById('btn-qd-next');
+  if (btnQdPrevGlobal) btnQdPrevGlobal.addEventListener('click', () => navigateQuestionDetail(-1));
+  if (btnQdNextGlobal) btnQdNextGlobal.addEventListener('click', () => navigateQuestionDetail(1));
+
+  document.addEventListener('keydown', (e) => {
+    if (e.altKey || e.ctrlKey || e.metaKey) return;
+    const qdModal = document.getElementById('modal-question-detail');
+    if (!qdModal || !qdModal.classList.contains('active')) return;
+    const tag = (e.target && e.target.tagName) ? e.target.tagName.toUpperCase() : '';
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+    if (e.key === 'ArrowLeft') {
+      e.preventDefault();
+      navigateQuestionDetail(-1);
+    } else if (e.key === 'ArrowRight') {
+      e.preventDefault();
+      navigateQuestionDetail(1);
+    }
+  });
 
   // Delegált modal-bezárás, toast-elrejtés és űrlap-submit védelem (inline handler kiváltása)
   document.addEventListener('click', (e) => {
