@@ -34,10 +34,10 @@ echo.
 :: 6. Eles uzemelesi kornyezeti valtozok (helyi diagnosztika es napi mentes bekapcsolva)
 if not defined DIAGNOSTICS_ENABLED set DIAGNOSTICS_ENABLED=true
 if not defined AUTO_BACKUP_ENABLED set AUTO_BACKUP_ENABLED=true
-:: Egyedi tanari PIN, szigoru eles mod es kulcs beallitasahoz vedd ki az alabbi sorok elejerol a :: jelet:
-:: if not defined ADMIN_PIN set ADMIN_PIN=valassz_egyedi_jelszot
-:: if not defined REQUIRE_CUSTOM_PIN set REQUIRE_CUSTOM_PIN=true
-:: if not defined COOKIE_SECRET set COOKIE_SECRET=valassz_egyedi_titkos_kulcsot
+if not defined REQUIRE_CUSTOM_PIN set REQUIRE_CUSTOM_PIN=true
+:: Egyedi tanari PIN beallitasahoz vedd ki az alabbi sor elejerol a :: jelet (a kulcsot alapbol a data\.cookie_secret fajl kezeli):
+:: if not defined ADMIN_PIN set ADMIN_PIN=IDE_IRD_AZ_EGYEDI_PIN_KODOT
+:: if not defined COOKIE_SECRET set COOKIE_SECRET=IDE_IRD_A_HOSSZU_VELETLEN_KULCSOT
 
 :: 7. Webszerver inditasa a 3000-es porton
 echo Webszerver inditasa a 3000-es porton (helyi diagnosztika: %DIAGNOSTICS_ENABLED%)...

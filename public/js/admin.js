@@ -8,6 +8,7 @@
   // Állapot
   let socket = null;
   let currentSessionId = null;
+  let pendingFinishSessionId = null;
   let activeSessionsList = [];
   let subjectsList = [];
   let quizzesList = [];
@@ -1565,15 +1566,19 @@
   const btnSubmitFinishSession = document.getElementById('btn-submit-finish-session');
   if (btnSubmitFinishSession) {
     btnSubmitFinishSession.addEventListener('click', async () => {
+      const targetSessionId = pendingFinishSessionId;
+      pendingFinishSessionId = null;
       closeModal('modal-confirm-finish');
-      if (!currentSessionId) return;
+      if (!targetSessionId) return;
 
       try {
-        const res = await fetch(`/api/admin/sessions/${currentSessionId}/finish`, { method: 'POST' });
+        const res = await fetch(`/api/admin/sessions/${targetSessionId}/finish`, { method: 'POST' });
         if (res.ok) {
           showToast('Dolgozat sikeresen lezárva!', 'success');
           await loadActiveSessions();
-          await switchSession(currentSessionId);
+          if (String(currentSessionId) === String(targetSessionId)) {
+            await switchSession(targetSessionId);
+          }
         } else {
           const err = await res.json();
           showAdminAlert('⚠️ Hiba a lezáráskor', err.error || 'Hiba a dolgozat lezárásakor!');
@@ -1583,6 +1588,16 @@
         showAdminAlert('⚠️ Hálózati hiba', 'Nem sikerült elérni a szervert a lezáráshoz.');
       }
     });
+  }
+
+  const modalConfirmFinish = document.getElementById('modal-confirm-finish');
+  if (modalConfirmFinish && typeof MutationObserver === 'function') {
+    const finishModalObserver = new MutationObserver(() => {
+      if (!modalConfirmFinish.classList.contains('active')) {
+        pendingFinishSessionId = null;
+      }
+    });
+    finishModalObserver.observe(modalConfirmFinish, { attributes: true, attributeFilter: ['class'] });
   }
 
   const btnSubmitDeleteName = document.getElementById('btn-submit-delete-name');
@@ -1737,18 +1752,19 @@
   // Dolgozat befejezése (Finish gomb a jobb felső sarokban)
   btnFinishSession.addEventListener('click', () => {
     if (!currentSessionId) return;
+    pendingFinishSessionId = currentSessionId;
     const isCurrentMatrix = Boolean(
-      lastMatrixData && lastMatrixData.session && String(lastMatrixData.session.id) === String(currentSessionId)
+      lastMatrixData && lastMatrixData.session && String(lastMatrixData.session.id) === String(pendingFinishSessionId)
     );
     const sess = isCurrentMatrix
       ? lastMatrixData.session
-      : (activeSessionsList.find(s => String(s.id) === String(currentSessionId)) || null);
+      : (activeSessionsList.find(s => String(s.id) === String(pendingFinishSessionId)) || null);
     const titleEl = document.getElementById('finish-session-title');
     const metaEl = document.getElementById('finish-session-meta');
     if (titleEl) {
       titleEl.textContent = (sess && sess.quiz_title)
         ? sess.quiz_title
-        : (liveSessionTitle ? liveSessionTitle.textContent : `Dolgozat #${currentSessionId}`);
+        : (liveSessionTitle ? liveSessionTitle.textContent : `Dolgozat #${pendingFinishSessionId}`);
     }
     if (metaEl) {
       const parts = [];
@@ -6508,6 +6524,7 @@
     const closeBtn = e.target.closest('[data-close-modal]');
     if (closeBtn) {
       const modalId = closeBtn.getAttribute('data-close-modal');
+      if (modalId === 'modal-confirm-finish') pendingFinishSessionId = null;
       if (modalId) closeModal(modalId);
       return;
     }

@@ -1102,6 +1102,80 @@ async function runTests() {
       try { rosterRepo.deleteClass(abcClass); } catch {}
     }
     console.log('✓ Magyar ABC-sorrend igazolt a mátrixban, a névsor-exportban, a HTML- és az Excel-exportban is.');
+
+    // -------------------------------------------------------------------------
+    // 14. TESZT: Osztály-elsőbbségi párhuzamos dolgozatindítás (A szabály: Összes + 2.c + 2.a)
+    // -------------------------------------------------------------------------
+    console.log('\n--- 14. TESZT: Párhuzamos osztály-dolgozatok (Összes + konkrét osztály elsőbbsége) ---');
+    const parQuiz1 = quizRepo.createQuiz({
+      subject_id: 1,
+      title: '2. évfolyam Félévi (Összes)',
+      subject_grade: '2',
+      questions: [{ question_type: 'SHORT', question_text: 'K1', correct_answer: 'a', points: 1 }]
+    });
+    const parQuiz2 = quizRepo.createQuiz({
+      subject_id: 1,
+      title: '2.c Mai teszt',
+      subject_grade: '2',
+      questions: [{ question_type: 'SHORT', question_text: 'K2', correct_answer: 'b', points: 1 }]
+    });
+    const parQuiz3 = quizRepo.createQuiz({
+      subject_id: 1,
+      title: '2.a Külön teszt',
+      subject_grade: '2',
+      questions: [{ question_type: 'SHORT', question_text: 'K3', correct_answer: 'c', points: 1 }]
+    });
+    const createdParSessions = [];
+    try {
+      const sAll = sessionRepo.startSession({ subject_id: 1, grade_level: '2', quiz_id: parQuiz1.id, class_name: '' });
+      createdParSessions.push(sAll.id);
+
+      // Második Összes tiltva
+      assert.throws(
+        () => sessionRepo.startSession({ subject_id: 1, grade_level: '2', quiz_id: parQuiz2.id, class_name: '' }),
+        /már fut egy aktív dolgozat/
+      );
+
+      // Összes mellé 2.c és 2.a elindítható párhuzamosan
+      const s2c = sessionRepo.startSession({ subject_id: 1, grade_level: '2', quiz_id: parQuiz2.id, class_name: '2.c' });
+      createdParSessions.push(s2c.id);
+      const s2a = sessionRepo.startSession({ subject_id: 1, grade_level: '2', quiz_id: parQuiz3.id, class_name: '2.a' });
+      createdParSessions.push(s2a.id);
+
+      // Átfedő osztály (2.a, 2.c) tiltva
+      assert.throws(
+        () => sessionRepo.startSession({ subject_id: 1, grade_level: '2', quiz_id: parQuiz2.id, class_name: '2.b, 2.c' }),
+        /2\.c/
+      );
+
+      // Diák belépési feloldás: 2.c -> saját 2.c, 2.a -> saját 2.a, 2.b -> Összes
+      const res2c = await httpReq(port, '/api/sessions/active-by-channel?subjectId=1&gradeLevel=2&className=2.c');
+      assert.strictEqual(res2c.status, 200);
+      assert.strictEqual(res2c.json.id, s2c.id, 'A 2.c a saját 2.c dolgozatát kapja!');
+
+      const res2a = await httpReq(port, '/api/sessions/active-by-channel?subjectId=1&gradeLevel=2&className=2.a');
+      assert.strictEqual(res2a.status, 200);
+      assert.strictEqual(res2a.json.id, s2a.id, 'A 2.a a saját 2.a dolgozatát kapja!');
+
+      const res2b = await httpReq(port, '/api/sessions/active-by-channel?subjectId=1&gradeLevel=2&className=2.b');
+      assert.strictEqual(res2b.status, 200);
+      assert.strictEqual(res2b.json.id, sAll.id, 'A 2.b az Összes dolgozatot kapja!');
+
+      // A 2.c lezárása után a 2.c is visszakapja a még aktív Összes dolgozatot
+      sessionRepo.finishSession(s2c.id);
+      const res2cAfter = await httpReq(port, '/api/sessions/active-by-channel?subjectId=1&gradeLevel=2&className=2.c');
+      assert.strictEqual(res2cAfter.status, 200);
+      assert.strictEqual(res2cAfter.json.id, sAll.id, 'A 2.c lezárása után a 2.c újra látja az Összes dolgozatot!');
+    } finally {
+      for (const sid of createdParSessions) {
+        try { sessionRepo.finishSession(sid); } catch {}
+        try { sessionRepo.deleteSession(sid); } catch {}
+      }
+      try { quizRepo.deleteQuiz(parQuiz1.id); } catch {}
+      try { quizRepo.deleteQuiz(parQuiz2.id); } catch {}
+      try { quizRepo.deleteQuiz(parQuiz3.id); } catch {}
+    }
+    console.log('✓ Párhuzamos osztály-dolgozatok (Összes + 2.c + 2.a, átfedés-tiltás, lezárás utáni visszaállás) igazolva.');
   } finally {
     await gracefulShutdown('AUDIT_TEST_DONE');
   }

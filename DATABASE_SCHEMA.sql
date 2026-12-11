@@ -119,8 +119,8 @@ CREATE TABLE IF NOT EXISTS sessions (
 
 CREATE INDEX IF NOT EXISTS idx_sessions_status ON sessions(status);
 CREATE INDEX IF NOT EXISTS idx_sessions_lookup ON sessions(status, subject_id, grade_level);
--- Szigorú garancia: egy tantárgy-évfolyam csatornán egyszerre kizárólag 1 aktív dolgozat futhat!
-CREATE UNIQUE INDEX IF NOT EXISTS idx_active_session_channel ON sessions(subject_id, grade_level) WHERE status = 'ACTIVE';
+-- Osztálykombinációnként legfeljebb 1 aktív dolgozat futhat ugyanazon tantárgy-évfolyam csatornán (konkrét osztály felülírhatja az Összes dolgozatot)
+CREATE UNIQUE INDEX IF NOT EXISTS idx_active_session_channel ON sessions(subject_id, grade_level, COALESCE(class_name, '')) WHERE status = 'ACTIVE';
 
 -- ----------------------------------------------------------------------------
 -- 6. TÁBLA: participants (Egy adott órai dolgozathoz csatlakozott diákok)

@@ -457,6 +457,12 @@ function migrateDatabase(targetDb = currentDb) {
         restoreSequenceVal('sessions', minSessionsSeq);
       }
 
+      // 8b. Régi évfolyamszintű idx_active_session_channel cseréje osztály-szintűre (párhuzamos osztály-dolgozatok támogatása)
+      const existingChannelIdx = targetDb.prepare("SELECT sql FROM sqlite_master WHERE type = 'index' AND name = 'idx_active_session_channel'").get();
+      if (existingChannelIdx && typeof existingChannelIdx.sql === 'string' && !existingChannelIdx.sql.includes('class_name')) {
+        targetDb.exec('DROP INDEX idx_active_session_channel;');
+      }
+
       // 9. Alapséma, indexek, triggerek és answer_drafts visszaépítése
       targetDb.exec(txSafeSchemaSql);
 

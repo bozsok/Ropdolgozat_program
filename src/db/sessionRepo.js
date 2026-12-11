@@ -178,18 +178,43 @@ function getAllSessions() {
 /**
  * Vesszővel elválasztott osztálylista felbontása (üres/null = az évfolyam összes osztálya engedélyezett)
  */
+function normalizeClassKey(cls) {
+  return String(cls || '').trim().toLocaleLowerCase('hu');
+}
+
 function parseAllowedClasses(rawClassName) {
-  if (!rawClassName || typeof rawClassName !== 'string') return [];
-  return Array.from(new Set(
-    rawClassName
-      .split(',')
-      .map(s => s.trim())
-      .filter(Boolean)
-  ));
+  if (rawClassName === null || rawClassName === undefined || rawClassName === '') return [];
+  let rawItems = [];
+  if (typeof rawClassName === 'string') {
+    rawItems = rawClassName.split(',');
+  } else if (Array.isArray(rawClassName)) {
+    rawItems = rawClassName.map(item => {
+      if (typeof item !== 'string') {
+        throw clientError('Az osztálylista elemei csak szöveges osztálynevek lehetnek!');
+      }
+      return item;
+    });
+  } else {
+    throw clientError('Az osztálylista formátuma érvénytelen!');
+  }
+
+  const seen = new Set();
+  const result = [];
+  for (const item of rawItems) {
+    const trimmed = item.trim();
+    if (!trimmed) continue;
+    const key = normalizeClassKey(trimmed);
+    if (!seen.has(key)) {
+      seen.add(key);
+      result.push(trimmed);
+    }
+  }
+  return result;
 }
 
 /**
- * Egy adott tantárgy-évfolyam csatorna aktív dolgozatának lekérése (opcionális osztályszűréssel)
+ * Egy adott tantárgy-évfolyam csatorna aktív dolgozatának lekérése (osztály-elsőbbségi szabállyal:
+ * konkrét osztályra szóló aktív dolgozat elsőbbséget élvez az „Összes” dolgozattal szemben)
  */
 function getActiveSessionByChannel(subjectId, gradeLevel, className = null) {
   const stmt = db.prepare(`
@@ -214,19 +239,26 @@ function getActiveSessionByChannel(subjectId, gradeLevel, className = null) {
     JOIN subjects sub ON sub.id = s.subject_id
     JOIN quizzes q ON q.id = s.quiz_id
     WHERE s.subject_id = ? AND s.grade_level = ? AND s.status = 'ACTIVE'
-    ORDER BY s.started_at DESC
-    LIMIT 1
+    ORDER BY s.started_at DESC, s.id DESC
   `);
-  const session = stmt.get(subjectId, String(gradeLevel));
-  if (!session) return null;
+  const activeList = stmt.all(subjectId, String(gradeLevel));
+  if (!activeList || activeList.length === 0) return null;
 
-  if (className) {
-    const allowed = parseAllowedClasses(session.class_name);
-    if (allowed.length > 0 && !allowed.includes(String(className).trim())) {
-      return null;
-    }
+  if (!className) {
+    return activeList[0];
   }
-  return session;
+
+  const targetClassKey = normalizeClassKey(className);
+  // 1. Elsőbbség: kifejezetten az adott osztályra szűkített aktív dolgozat (kis-/nagybetű-függetlenül)
+  const exactMatch = activeList.find(s => {
+    const allowed = parseAllowedClasses(s.class_name);
+    return allowed.length > 0 && allowed.some(cls => normalizeClassKey(cls) === targetClassKey);
+  });
+  if (exactMatch) return exactMatch;
+
+  // 2. Tartalék: az évfolyam egészére („Összes”) indított aktív dolgozat
+  const allGradeMatch = activeList.find(s => parseAllowedClasses(s.class_name).length === 0);
+  return allGradeMatch || null;
 }
 
 /**
@@ -278,11 +310,9 @@ function startSession({
     throw clientError('A kiválasztott teszt nem található vagy korábban törlésre került!');
   }
 
-  // Ellenőrizzük, hogy fut-e már aktív dolgozat ezen a csatornán
-  const existingActive = getActiveSessionByChannel(subject_id, trimmedGrade);
-  if (existingActive) {
-    throw clientError(`Ezen a csatornán (${existingActive.subject_name} ${trimmedGrade}. évfolyam) már fut egy aktív dolgozat! Előbb azt kell lezárni.`);
-  }
+  const effectiveSubjectId = Number(subject_id) || 1;
+  const normalizedClasses = parseAllowedClasses(class_name);
+  const normalizedClassName = normalizedClasses.join(', ');
 
   const activeSettings = settingsRepo.getSettings ? settingsRepo.getSettings() : null;
   const activeThresholds = grade_thresholds || (activeSettings ? activeSettings.grade_thresholds : null);
@@ -307,6 +337,28 @@ function startSession({
 
   let sessionId = null;
   const tx = db.transaction(() => {
+    // Osztályszintű ütközésvizsgálat az atomi tranzakción belül, egységes effectiveSubjectId-val
+    const activeOnChannel = db.prepare(`
+      SELECT s.id, s.class_name, sub.name AS subject_name
+      FROM sessions s
+      JOIN subjects sub ON sub.id = s.subject_id
+      WHERE s.subject_id = ? AND s.grade_level = ? AND s.status = 'ACTIVE'
+    `).all(effectiveSubjectId, trimmedGrade);
+
+    for (const existing of activeOnChannel) {
+      const existingClasses = parseAllowedClasses(existing.class_name);
+      if (normalizedClasses.length === 0 && existingClasses.length === 0) {
+        throw clientError(`Ezen a csatornán (${existing.subject_name} ${trimmedGrade}. évfolyam – Összes) már fut egy aktív dolgozat! Előbb azt kell lezárni.`);
+      }
+      if (normalizedClasses.length > 0 && existingClasses.length > 0) {
+        const existingKeys = new Set(existingClasses.map(normalizeClassKey));
+        const overlap = normalizedClasses.filter(cls => existingKeys.has(normalizeClassKey(cls)));
+        if (overlap.length > 0) {
+          throw clientError(`A(z) ${overlap.join(', ')} osztály számára már fut egy aktív dolgozat (${existing.subject_name} ${trimmedGrade}. évfolyam)! Előbb azt kell lezárni.`);
+        }
+      }
+    }
+
     // Kvíz teljes állapotának rögzítése indításkor (Snapshot a Report 15 / 2. fejezet alapján)
     const currentQuiz = quizRepo.getQuizById(Number(quiz_id), false);
     if (!currentQuiz) throw clientError('A megadott teszt nem található!');
@@ -337,10 +389,10 @@ function startSession({
     `);
 
     const result = insertStmt.run(
-      Number(subject_id) || 1,
+      effectiveSubjectId,
       trimmedGrade,
       Number(quiz_id),
-      String(class_name || '').trim(),
+      normalizedClassName,
       mode,
       effectiveTimeLimit,
       effectiveShuffleQuestions ? 1 : 0,
@@ -529,7 +581,8 @@ function joinSession({ session_id, student_id, student_name, pc_number = null, t
     const allowedClasses = parseAllowedClasses(session.configured_class_name);
     if (allowedClasses.length > 0) {
       const studentRow = db.prepare('SELECT class_name FROM students WHERE id = ?').get(student_id);
-      if (studentRow && studentRow.class_name && !allowedClasses.includes(String(studentRow.class_name).trim())) {
+      const allowedKeys = new Set(allowedClasses.map(normalizeClassKey));
+      if (studentRow && studentRow.class_name && !allowedKeys.has(normalizeClassKey(studentRow.class_name))) {
         throw clientError(`Ez a dolgozat csak a(z) ${allowedClasses.join(', ')} osztály számára elérhető!`);
       }
     }

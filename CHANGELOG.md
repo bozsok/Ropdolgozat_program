@@ -4,6 +4,36 @@ Minden lényeges módosítás, hibajavítás és funkcióbővítés ebben a fáj
 
 ---
 
+## [1.37.34] – 2026-12-11
+
+### Biztonsági és lezárási megerősítés-javítások szerverfrissítés előtt
+
+#### Javítva (Fixed)
+* **Indítósablon titkainak eltávolítása ([`start_server.bat`](./start_server.bat)):**
+  - A verziókövetett indítósablonból kikerültek a rövid, közös `ADMIN_PIN` és `COOKIE_SECRET` értékek, és visszaálltak a kommentelt (`::`) példasorok.
+  - A `REQUIRE_CUSTOM_PIN=true` szigorú PIN-mód aktív maradt; a süti-aláíró kulcsot alapértelmezetten a `data\.cookie_secret` fájl kezeli.
+* **Lezárási célazonosító rögzítése ([`public/js/admin.js`](./public/js/admin.js), [`public/admin.html`](./public/admin.html)):**
+  - A `modal-confirm-finish` megnyitásakor a `pendingFinishSessionId` rögzíti a megjelenített dolgozat azonosítóját, jóváhagyáskor kizárólag ez a cél kerül lezárásra, a modál bezárásakor pedig (gomb, háttérkattintás vagy `active` osztály levétele) a rögzített azonosító automatikusan törlődik.
+  - Az `admin.html` frissített `?v=1.37.34` verziójellel tölti be a tanári szkriptet a 30 napos böngésző-gyorsítótár megújításához.
+
+---
+
+## [1.37.33] – 2026-12-11
+
+### Osztály-elsőbbségi párhuzamos dolgozatindítás egy évfolyamon belül
+
+Egy tantárgy–évfolyam csatornán mostantól párhuzamosan futhat több, különböző osztályra szűkített dolgozat, illetve egy „Összes” (évfolyamszintű) dolgozat mellé is elindítható egy konkrét osztályra szóló dolgozat annak lezárása nélkül.
+
+#### Hozzáadva / Módosítva (Added / Changed)
+* **Osztály-szintű aktív csatorna-index és automatikus migráció ([`DATABASE_SCHEMA.sql`](./DATABASE_SCHEMA.sql), [`src/db/init.js`](./src/db/init.js)):**
+  - Az `idx_active_session_channel` részleges egyedi index kibővült a `COALESCE(class_name, '')` kifejezéssel; meglévő adatbázisokon az induláskori migráció adatvesztés nélkül lecseréli a korábbi évfolyamszintű indexet.
+* **Osztály-elsőbbségi indítás és diákfeloldás ([`src/db/sessionRepo.js`](./src/db/sessionRepo.js), [`test/test_audit_fixes.js`](./test/test_audit_fixes.js)):**
+  - A `startSession()` engedi az „Összes” mellé konkrét osztály (pl. `2.c`) és különböző osztályok (`2.a` + `2.c`) párhuzamos indítását, miközben továbbra is tiltja két „Összes” vagy átfedő konkrét osztályok (pl. `2.c` és `2.b, 2.c`) egyidejű futtatását.
+  - A `getActiveSessionByChannel()` diákbelépéskor elsőbbséget ad a tanuló saját osztályára szűkített aktív dolgozatnak; annak lezárása után a tanuló automatikusan a még aktív „Összes” dolgozatot kapja.
+  - A `test/test_audit_fixes.js` 14. tesztszakasza ellenőrzi az `Összes + 2.c + 2.a` párhuzamos indítást, az ütközésvédelmet és a lezárás utáni visszaállást.
+
+---
+
 ## [1.37.32] – 2026-12-11
 
 ### Tanári mátrix UX-bővítések: beírós feladatok jelölése, kérdésmodál-léptetés és lezárási összefoglaló
