@@ -286,13 +286,40 @@ function formatAnswerPlainText(rawAnswer, question, { isCorrectField = false } =
   return parts.join(', ');
 }
 
+function formatPointsHu(val) {
+  if (val === null || val === undefined) return '0';
+  return String(val).replace('.', ',');
+}
+
+/**
+ * Magyar köznevelési tanév kiszámítása a dolgozat indítási dátuma alapján (szeptember 1. fordulónap)
+ */
+function getSchoolYearLabel(startedAt) {
+  let year;
+  let month;
+  if (startedAt) {
+    const m = String(startedAt).match(/^(\d{4})-(\d{2})-(\d{2})/);
+    if (m) {
+      year = Number(m[1]);
+      month = Number(m[2]);
+    }
+  }
+  if (!year || !month || month < 1 || month > 12) {
+    const now = new Date();
+    year = now.getFullYear();
+    month = now.getMonth() + 1;
+  }
+  const startYear = month >= 9 ? year : year - 1;
+  return `${startYear}–${startYear + 1}. tanév`;
+}
+
 function buildExcelCellNote(question, idx, ans) {
   const qText = stripFormatting(question.question_text) || '(Képes kérdés)';
   const imgSuffix = question.image_path ? ' [Kép csatolva]' : '';
   const correctPlain = formatAnswerPlainText(question.correct_answer, question, { isCorrectField: true });
 
   const texts = [
-    { font: { name: 'Calibri', size: 10, bold: true }, text: `${idx + 1}. kérdés (${question.points} pont):\n` },
+    { font: { name: 'Calibri', size: 10, bold: true }, text: `${idx + 1}. kérdés (${formatPointsHu(question.points)} pont):\n` },
     { font: { name: 'Calibri', size: 10 }, text: `${qText}${imgSuffix}\n\n` },
     { font: { name: 'Calibri', size: 10, bold: true, color: { argb: 'FF15803D' } }, text: 'Helyes válasz: ' },
     { font: { name: 'Calibri', size: 10 }, text: correctPlain }
@@ -301,12 +328,20 @@ function buildExcelCellNote(question, idx, ans) {
   // Ha diákcelláról van szó és a válasz eltér (hibás, részpontos vagy nincs megadva)
   if (ans !== undefined) {
     const isCorrect = ans && ans.eval_status === 'CORRECT';
+    const isPartial = ans && ans.eval_status === 'PARTIAL';
     if (!isCorrect) {
       const submittedPlain = ans ? formatAnswerPlainText(ans.submitted_answer, question, { isCorrectField: false }) : 'Nincs válasz';
-      texts.push(
-        { font: { name: 'Calibri', size: 10, bold: true, color: { argb: 'FFB91C1C' } }, text: '\nAdott válasz: ' },
-        { font: { name: 'Calibri', size: 10 }, text: submittedPlain }
-      );
+      if (isPartial) {
+        texts.push(
+          { font: { name: 'Calibri', size: 10, bold: true, color: { argb: 'FFB45309' } }, text: `\nAdott válasz (részpontszám: ${formatPointsHu(ans.points_earned)} / ${formatPointsHu(question.points)} pont – tanári értékelés): ` },
+          { font: { name: 'Calibri', size: 10 }, text: submittedPlain }
+        );
+      } else {
+        texts.push(
+          { font: { name: 'Calibri', size: 10, bold: true, color: { argb: 'FFB91C1C' } }, text: '\nAdott válasz: ' },
+          { font: { name: 'Calibri', size: 10 }, text: submittedPlain }
+        );
+      }
     }
   }
 
@@ -363,10 +398,11 @@ async function generateExcelReport(sessionId) {
   titleCell.font = { name: 'Calibri', size: 14, bold: true, color: { argb: 'FF1E40AF' } };
   titleCell.alignment = { vertical: 'middle', horizontal: 'left' };
 
-  // C2: Tantárgy és évfolyam
+  // C2: Tantárgy, évfolyam és tanév
+  const schoolYearLabel = getSchoolYearLabel(session.started_at);
   worksheet.mergeCells(`C2:${lastCol}2`);
   const metaCell = worksheet.getCell('C2');
-  metaCell.value = `Tantárgy: ${session.subject_name} | Évfolyam: ${session.grade_level}. évfolyam`;
+  metaCell.value = `Tantárgy: ${session.subject_name} | Évfolyam: ${session.grade_level}. évfolyam | ${schoolYearLabel}`;
   metaCell.font = { name: 'Calibri', size: 10, bold: true, color: { argb: 'FF475569' } };
   metaCell.alignment = { vertical: 'middle', horizontal: 'left' };
 
@@ -414,7 +450,7 @@ async function generateExcelReport(sessionId) {
       if (!ans) {
         rowValues.push('–');
       } else {
-        rowValues.push(`${ans.points_earned}p`);
+        rowValues.push(`${formatPointsHu(ans.points_earned)}p`);
       }
     });
 
@@ -459,6 +495,15 @@ async function generateExcelReport(sessionId) {
     row.getCell(baseOffset + 3).alignment = { vertical: 'middle', horizontal: 'center' };
   });
 
+  // Színmagyarázat a táblázat alatt (nyomtatásban is egyértelmű)
+  worksheet.addRow([]);
+  const legendRow = worksheet.addRow(['Színmagyarázat: Zöld = Helyes (teljes pont) | Sárga = Részpontszám (tanári értékelés) | Piros = Hibás (0 pont)']);
+  const legendRowNum = legendRow.number;
+  worksheet.mergeCells(`A${legendRowNum}:${lastCol}${legendRowNum}`);
+  const legendCell = worksheet.getCell(`A${legendRowNum}`);
+  legendCell.font = { name: 'Calibri', size: 9, italic: true, color: { argb: 'FF475569' } };
+  legendCell.alignment = { vertical: 'middle', horizontal: 'left' };
+
   // Oszlopszélességek igazítása (kompakt kérdésoszlopok a sorszámoknak)
   const qEndIdx = 2 + questions.length;
   worksheet.columns.forEach((column, idx) => {
@@ -484,6 +529,7 @@ function generateInteractiveHtml(sessionId) {
   const { session, questions, participants, answers, totalMaxPoints } = data;
   const logoDataUri = getLogoDataUri();
   const todayFormatted = new Date().toLocaleDateString('hu-HU');
+  const schoolYearLabel = getSchoolYearLabel(session.started_at);
   const imageCache = new Map();
 
   // Deduplikált képtár a HTML-en belül, hogy sok diák esetén ne ismétlődjön a base64 tartalom
@@ -521,12 +567,16 @@ function generateInteractiveHtml(sessionId) {
       const a = answerMap.get(`${p.id}:${q.id}`);
       const isCorrect = a && a.eval_status === 'CORRECT';
       if (!isCorrect) {
-        cellDiffMap[`${pIdx}:${qIdx}`] = a
-          ? renderAnswerHtml(a.submitted_answer, q, imageCache, {
-              isCorrectField: false,
-              imgResolver: registerImgToken
-            })
-          : '<span class="export-empty-ans">Nincs válasz</span>';
+        cellDiffMap[`${pIdx}:${qIdx}`] = {
+          status: a ? a.eval_status : 'UNANSWERED',
+          points: a ? a.points_earned : 0,
+          html: a
+            ? renderAnswerHtml(a.submitted_answer, q, imageCache, {
+                isCorrectField: false,
+                imgResolver: registerImgToken
+              })
+            : '<span class="export-empty-ans">Nincs válasz</span>'
+        };
       }
     });
   });
@@ -564,17 +614,47 @@ function generateInteractiveHtml(sessionId) {
     th:last-child, td:last-child { border-right: none; }
     tbody tr:last-child td { border-bottom: none; }
     th { background: #f1f5f9; font-weight: 700; color: #1e293b; }
-    th.col-name, td.col-name { text-align: left; position: sticky; left: 0; z-index: 2; background: #ffffff; border-right: 2px solid #cbd5e1; min-width: 170px; }
+    th.col-name, td.col-name { text-align: left; position: sticky; left: 0; z-index: 2; background: #ffffff; border-right: 2px solid #cbd5e1; min-width: 210px; }
     th.col-name { background: #f1f5f9; z-index: 3; }
-    th.q-col { min-width: 40px; padding: 8px 6px; cursor: help; }
+    th.q-col, td.ans-cell { min-width: 44px; width: 44px; padding: 8px 6px; cursor: help; font-variant-numeric: tabular-nums; }
     th.q-col:hover { background: #dbeafe; color: #1e40af; }
-    td.ans-cell { min-width: 40px; padding: 8px 6px; cursor: help; }
     td.ans-cell:hover { outline: 2px solid #2563eb; outline-offset: -2px; }
+    th.col-score, td.col-score { min-width: 90px; width: 90px; font-variant-numeric: tabular-nums; }
+    th.col-percent, td.col-percent { min-width: 68px; width: 68px; font-variant-numeric: tabular-nums; }
+    th.col-grade, td.col-grade { min-width: 58px; width: 58px; font-variant-numeric: tabular-nums; }
     .correct { background: #dcfce7; color: #14532d; font-weight: 700; }
     .partial { background: #fef3c7; color: #78350f; font-weight: 700; }
     .wrong { background: #fee2e2; color: #7f1d1d; font-weight: 700; }
     .unanswered { background: #f8fafc; color: #64748b; }
     .inline-code { background: #f1f5f9; border: 1px solid #e2e8f0; border-radius: 4px; padding: 1px 4px; font-family: Consolas, monospace; font-size: 0.9em; }
+
+    /* Soronkénti adatvédelmi elrejtés (szemecske) */
+    .student-cell-inner { display: inline-flex; align-items: center; gap: 7px; }
+    .row-privacy-btn { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; padding: 0; border: 1px solid transparent; border-radius: 6px; background: transparent; color: #64748b; cursor: pointer; flex-shrink: 0; transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease; }
+    .row-privacy-btn:hover { background: #e2e8f0; color: #1e293b; border-color: #cbd5e1; }
+    .row-privacy-btn .eye-svg { width: 15px; height: 15px; display: block; }
+    .row-privacy-btn .icon-eye-off { display: none; }
+    .cell-masked-icon { display: none; align-items: center; justify-content: center; color: #94a3b8; }
+    .cell-masked-icon .eye-svg { width: 14px; height: 14px; display: block; }
+    tr.row-hidden td { background: #f8fafc; color: #94a3b8; cursor: default; }
+    tr.row-hidden td.col-name { background: #f8fafc; }
+    tr.row-hidden td.ans-cell:hover { outline: none; }
+    tr.row-hidden .student-name-text,
+    tr.row-hidden .cell-val { display: none; }
+    tr.row-hidden .cell-masked-icon { display: inline-flex; }
+    tr.row-hidden .row-privacy-btn { color: #64748b; background: #e2e8f0; border-color: #cbd5e1; }
+    tr.row-hidden .row-privacy-btn .icon-eye-open { display: none; }
+    tr.row-hidden .row-privacy-btn .icon-eye-off { display: block; }
+
+    @media print {
+      body { background: #ffffff; padding: 0; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+      .container { box-shadow: none; padding: 0; max-width: none; overflow: visible; }
+      .toolbar, .hover-card { display: none; }
+      .table-wrapper { overflow: visible; border-radius: 0; }
+      th.col-name, td.col-name { position: static; }
+      tr:not(.row-hidden) .row-privacy-btn { display: none; }
+      tr.row-hidden .row-privacy-btn { border: none; background: transparent; color: #94a3b8; }
+    }
 
     /* Lebegő hover részletező kártya */
     .hover-card { position: fixed; z-index: 9999; display: none; max-width: 420px; min-width: 240px; background: #ffffff; border: 1px solid #cbd5e1; border-radius: 10px; box-shadow: 0 14px 32px rgba(15, 23, 42, 0.22); padding: 12px 14px; pointer-events: none; text-align: left; font-size: 0.88rem; line-height: 1.45; }
@@ -584,8 +664,17 @@ function generateInteractiveHtml(sessionId) {
     .hover-q-img { display: block; max-width: 100%; max-height: 140px; border-radius: 6px; border: 1px solid #e2e8f0; margin: 6px 0 8px 0; object-fit: contain; background: #f8fafc; }
     .hover-row { margin-top: 6px; padding: 6px 8px; border-radius: 6px; word-break: break-word; }
     .hover-row-correct { background: #f0fdf4; border: 1px solid #bbf7d0; color: #14532d; }
+    .hover-row-partial { background: #fffbeb; border: 1px solid #fde68a; color: #78350f; }
     .hover-row-submitted { background: #fef2f2; border: 1px solid #fecaca; color: #7f1d1d; }
+    .hover-partial-note { margin-top: 6px; padding-top: 5px; border-top: 1px dashed #fcd34d; font-size: 0.78rem; color: #92400e; }
     .hover-label { font-weight: 700; display: block; margin-bottom: 3px; font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.02em; }
+    .export-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; margin-top: 14px; padding: 10px 14px; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; font-size: 0.83rem; color: #475569; }
+    .export-legend-item { display: inline-flex; align-items: center; gap: 6px; }
+    .export-legend-swatch { width: 14px; height: 14px; border-radius: 4px; border: 1px solid rgba(15, 23, 42, 0.14); display: inline-block; flex-shrink: 0; }
+    .export-legend-swatch.swatch-correct { background: #dcfce7; }
+    .export-legend-swatch.swatch-partial { background: #fef3c7; }
+    .export-legend-swatch.swatch-wrong { background: #fee2e2; }
+    .export-legend-swatch.swatch-unanswered { background: #f8fafc; }
     .export-answer-with-img { display: inline-flex; align-items: center; gap: 6px; vertical-align: middle; flex-wrap: wrap; }
     .export-answer-thumb { max-height: 64px; max-width: 110px; border-radius: 4px; border: 1px solid #cbd5e1; background: #ffffff; object-fit: contain; vertical-align: middle; }
     .export-answer-multi { display: inline-flex; flex-wrap: wrap; gap: 6px; align-items: center; }
@@ -595,6 +684,18 @@ function generateInteractiveHtml(sessionId) {
   </style>
 </head>
 <body>
+  <svg xmlns="http://www.w3.org/2000/svg" style="display:none;" aria-hidden="true">
+    <symbol id="export-icon-eye" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/>
+      <circle cx="12" cy="12" r="3"/>
+    </symbol>
+    <symbol id="export-icon-eye-off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M9.88 9.88a3 3 0 1 0 4.24 4.24"/>
+      <path d="M10.73 5.08A10.43 10.43 0 0 1 12 5c6.5 0 10 7 10 7a13.16 13.16 0 0 1-1.67 2.68"/>
+      <path d="M6.61 6.61A13.526 13.526 0 0 0 2 12s3.5 7 10 7a9.74 9.74 0 0 0 5.39-1.61"/>
+      <line x1="2" x2="22" y1="2" y2="22"/>
+    </symbol>
+  </svg>
   <div class="container">
     <div class="report-header">
       <div class="header-left">
@@ -606,7 +707,7 @@ function generateInteractiveHtml(sessionId) {
       </div>
       <div class="header-right">
         <div class="header-group-label">Csoportos eredménytábla</div>
-        <div class="header-meta">Résztvevők: <strong>${participants.length} tanuló</strong> | Dátum: <strong>${escapeHtml(todayFormatted)}</strong></div>
+        <div class="header-meta"><strong>${escapeHtml(schoolYearLabel)}</strong> | Résztvevők: <strong>${participants.length} tanuló</strong> | Dátum: <strong>${escapeHtml(todayFormatted)}</strong></div>
       </div>
     </div>
 
@@ -622,30 +723,46 @@ function generateInteractiveHtml(sessionId) {
           <tr>
             <th class="col-name">Tanuló neve</th>
             ${questions.map((q, idx) => `<th class="q-col" tabindex="0" data-qidx="${idx}">${idx + 1}</th>`).join('')}
-            <th>Összpont</th>
-            <th>%</th>
-            <th>Jegy</th>
+            <th class="col-score">Összpont</th>
+            <th class="col-percent">%</th>
+            <th class="col-grade">Jegy</th>
           </tr>
         </thead>
         <tbody>
           ${participants.map((p, pIdx) => `
             <tr data-name="${escapeHtml(p.student_name)}">
-              <td class="col-name student-cell">${escapeHtml(p.student_name)}</td>
+              <td class="col-name student-cell">
+                <span class="student-cell-inner">
+                  <button type="button" class="row-privacy-btn" aria-pressed="false" title="Tanuló adatainak elrejtése">
+                    <svg class="eye-svg icon-eye-open" aria-hidden="true"><use href="#export-icon-eye"></use></svg>
+                    <svg class="eye-svg icon-eye-off" aria-hidden="true"><use href="#export-icon-eye-off"></use></svg>
+                  </button>
+                  <span class="student-name-text">${escapeHtml(p.student_name)}</span>
+                </span>
+              </td>
               ${questions.map((q, qIdx) => {
                 const a = answerMap.get(`${p.id}:${q.id}`);
+                const maskHtml = '<span class="cell-masked-icon" aria-hidden="true"><svg class="eye-svg"><use href="#export-icon-eye-off"></use></svg></span>';
                 if (!a) {
-                  return `<td class="ans-cell unanswered" tabindex="0" data-pidx="${pIdx}" data-qidx="${qIdx}">–</td>`;
+                  return `<td class="ans-cell unanswered" tabindex="0" data-pidx="${pIdx}" data-qidx="${qIdx}"><span class="cell-val">–</span>${maskHtml}</td>`;
                 }
                 const cls = a.eval_status === 'CORRECT' ? 'correct' : (a.eval_status === 'PARTIAL' ? 'partial' : 'wrong');
-                return `<td class="ans-cell ${cls}" tabindex="0" data-pidx="${pIdx}" data-qidx="${qIdx}">${escapeHtml(a.points_earned)}p</td>`;
+                return `<td class="ans-cell ${cls}" tabindex="0" data-pidx="${pIdx}" data-qidx="${qIdx}"><span class="cell-val">${escapeHtml(formatPointsHu(a.points_earned))}p</span>${maskHtml}</td>`;
               }).join('')}
-              <td><strong>${escapeHtml(p.total_points)}</strong> / ${escapeHtml(totalMaxPoints)}</td>
-              <td><strong>${escapeHtml(p.percentage)}%</strong></td>
-              <td><strong>${escapeHtml(p.grade)}</strong></td>
+              <td class="col-score"><span class="cell-val"><strong>${escapeHtml(formatPointsHu(p.total_points))}</strong> / ${escapeHtml(formatPointsHu(totalMaxPoints))}</span><span class="cell-masked-icon" aria-hidden="true"><svg class="eye-svg"><use href="#export-icon-eye-off"></use></svg></span></td>
+              <td class="col-percent"><span class="cell-val"><strong>${escapeHtml(p.percentage)}%</strong></span><span class="cell-masked-icon" aria-hidden="true"><svg class="eye-svg"><use href="#export-icon-eye-off"></use></svg></span></td>
+              <td class="col-grade"><span class="cell-val"><strong>${escapeHtml(p.grade)}</strong></span><span class="cell-masked-icon" aria-hidden="true"><svg class="eye-svg"><use href="#export-icon-eye-off"></use></svg></span></td>
             </tr>
           `).join('')}
         </tbody>
       </table>
+    </div>
+
+    <div class="export-legend" aria-label="Színmagyarázat">
+      <span class="export-legend-item"><span class="export-legend-swatch swatch-correct" aria-hidden="true"></span>Helyes (teljes pont)</span>
+      <span class="export-legend-item"><span class="export-legend-swatch swatch-partial" aria-hidden="true"></span>Részpontszám (tanári értékelés)</span>
+      <span class="export-legend-item"><span class="export-legend-swatch swatch-wrong" aria-hidden="true"></span>Hibás (0 pont)</span>
+      <span class="export-legend-item"><span class="export-legend-swatch swatch-unanswered" aria-hidden="true"></span>Nincs válasz</span>
     </div>
   </div>
 
@@ -686,12 +803,14 @@ function generateInteractiveHtml(sessionId) {
     }
 
     function showHoverForCell(el) {
+      if (el.closest('tr.row-hidden')) return;
       const qIdx = Number(el.dataset.qidx);
       const q = questionsMeta[qIdx];
       if (!q) return;
 
+      const formatPts = (v) => String(v === undefined || v === null ? 0 : v).replace('.', ',');
       const qImgSrc = q.imageToken ? resolveTokens(q.imageToken) : '';
-      let html = '<div class="hover-q-head">' + q.num + '. kérdés (' + q.points + ' pont)</div>';
+      let html = '<div class="hover-q-head">' + q.num + '. kérdés (' + formatPts(q.points) + ' pont)</div>';
       if (q.textHtml) {
         html += '<div class="hover-q-text">' + q.textHtml + '</div>';
       }
@@ -703,7 +822,18 @@ function generateInteractiveHtml(sessionId) {
       if (el.dataset.pidx !== undefined) {
         const diffKey = el.dataset.pidx + ':' + qIdx;
         if (Object.prototype.hasOwnProperty.call(diffsMeta, diffKey)) {
-          html += '<div class="hover-row hover-row-submitted"><span class="hover-label">Adott válasz</span>' + resolveTokens(diffsMeta[diffKey]) + '</div>';
+          const diffEntry = diffsMeta[diffKey];
+          const isPartial = diffEntry && typeof diffEntry === 'object' && diffEntry.status === 'PARTIAL';
+          const diffHtml = (diffEntry && typeof diffEntry === 'object') ? diffEntry.html : diffEntry;
+          if (isPartial) {
+            html += '<div class="hover-row hover-row-partial">' +
+              '<span class="hover-label">Adott válasz – Részpont (' + formatPts(diffEntry.points) + ' / ' + formatPts(q.points) + ' pont)</span>' +
+              resolveTokens(diffHtml) +
+              '<div class="hover-partial-note">Tanári értékelés alapján részpontszámot kapott (részben helyes válasz).</div>' +
+            '</div>';
+          } else {
+            html += '<div class="hover-row hover-row-submitted"><span class="hover-label">Adott válasz</span>' + resolveTokens(diffHtml) + '</div>';
+          }
         }
       }
 
@@ -725,12 +855,25 @@ function generateInteractiveHtml(sessionId) {
       el.addEventListener('blur', hideHoverCard);
     });
 
+    document.querySelectorAll('#results-table .row-privacy-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const row = btn.closest('tr');
+        if (!row) return;
+        const hidden = row.classList.toggle('row-hidden');
+        btn.setAttribute('aria-pressed', hidden ? 'true' : 'false');
+        btn.title = hidden ? 'Tanuló adatainak megjelenítése' : 'Tanuló adatainak elrejtése';
+        if (hidden) hideHoverCard();
+      });
+    });
+
     btnAnon.addEventListener('click', () => {
       isAnon = !isAnon;
       btnAnon.textContent = isAnon ? '👁️ Nevek megjelenítése' : '🕶️ Anonim mód (Nevek elrejtése)';
       rows.forEach((r, idx) => {
-        const cell = r.querySelector('.student-cell');
-        cell.textContent = isAnon ? (idx + 1) + '. Tanuló' : r.dataset.name;
+        const nameEl = r.querySelector('.student-name-text');
+        if (nameEl) {
+          nameEl.textContent = isAnon ? (idx + 1) + '. Tanuló' : r.dataset.name;
+        }
       });
     });
 
@@ -756,6 +899,7 @@ function createIndividualZipStream(sessionId) {
   const { session, questions, participants, answers, totalMaxPoints } = data;
   const logoDataUri = getLogoDataUri();
   const todayFormatted = new Date().toLocaleDateString('hu-HU');
+  const schoolYearLabel = getSchoolYearLabel(session.started_at);
   const archive = archiver('zip', { zlib: { level: 9 } });
   const imageCache = new Map();
 
@@ -831,7 +975,7 @@ function createIndividualZipStream(sessionId) {
         ${logoDataUri ? `<img src="${logoDataUri}" alt="Okoskodó" class="header-logo">` : ''}
         <div>
           <h2 class="header-title">${escapeHtml(session.quiz_title)}</h2>
-          <div class="header-meta">Tantárgy: <strong>${escapeHtml(session.subject_name)}</strong> | Évfolyam: <strong>${escapeHtml(session.grade_level)}. évfolyam</strong></div>
+          <div class="header-meta">Tantárgy: <strong>${escapeHtml(session.subject_name)}</strong> | Évfolyam: <strong>${escapeHtml(session.grade_level)}. évfolyam</strong> | <strong>${escapeHtml(schoolYearLabel)}</strong></div>
         </div>
       </div>
       <div class="header-right">
@@ -840,7 +984,7 @@ function createIndividualZipStream(sessionId) {
       </div>
     </div>
     <div class="score-box">
-      <div style="font-size: 2rem; font-weight: 800; color: #1d4ed8;">${escapeHtml(p.total_points)} / ${escapeHtml(totalMaxPoints)} pont (${escapeHtml(p.percentage)}%)</div>
+      <div style="font-size: 2rem; font-weight: 800; color: #1d4ed8;">${escapeHtml(formatPointsHu(p.total_points))} / ${escapeHtml(formatPointsHu(totalMaxPoints))} pont (${escapeHtml(p.percentage)}%)</div>
       <div style="font-size: 1.2rem; font-weight: 700; margin-top: 6px;">Érdemjegy: ${escapeHtml(p.gradeText)}</div>
       ${allOnePoint ? '<div style="font-size: 0.85rem; color: #475569; margin-top: 8px;">Minden helyes válasz 1 pontot, a hibás 0 pontot ér. Részpont (0,5 pont) adható.</div>' : ''}
     </div>
@@ -850,15 +994,18 @@ function createIndividualZipStream(sessionId) {
       const isCor = a && a.eval_status === 'CORRECT';
       const isPartial = a && a.eval_status === 'PARTIAL';
       const statusCls = isCor ? 'correct' : (isPartial ? 'partial' : 'wrong');
-      const statusLabel = isCor ? '✓ Helyes' : (isPartial ? '◐ Részpontszám' : '✗ Hibás');
+      const statusLabel = isCor ? '✓ Helyes' : (isPartial ? '◐ Részpontszám – tanári értékelés' : '✗ Hibás');
       const submittedHtml = a ? renderAnswerHtml(a.submitted_answer, q, imageCache, { isCorrectField: false }) : '–';
-      const ptsSuffix = allOnePoint ? '' : ` (${escapeHtml(q.points)}p)`;
+      const ptsSuffix = allOnePoint ? '' : ` (${escapeHtml(formatPointsHu(q.points))}p)`;
+      const earnedLabel = isPartial
+        ? `${escapeHtml(formatPointsHu(a ? a.points_earned : 0))} / ${escapeHtml(formatPointsHu(q.points))} pont`
+        : `${escapeHtml(formatPointsHu(a ? a.points_earned : 0))}p`;
       return `
         <div class="q-item">
           <div><strong>${idx + 1}. ${formatRichTextHtml(q.question_text)}</strong>${ptsSuffix}</div>
           ${qImgDataUri ? `<img src="${qImgDataUri}" alt="Kérdés képe" class="q-image">` : ''}
           <div class="answer-line"><span>Adott válasz:</span> <strong>${submittedHtml}</strong></div>
-          <div class="status-line ${statusCls}">${statusLabel} (${a ? escapeHtml(a.points_earned) : 0}p)</div>
+          <div class="status-line ${statusCls}">${statusLabel} (${earnedLabel})</div>
           ${!isCor ? `<div class="answer-line" style="font-size: 0.92rem; color: #475569;"><span>Helyes válasz:</span> <strong>${correctHtml}</strong></div>` : ''}
         </div>
       `;

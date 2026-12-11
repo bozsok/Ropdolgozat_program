@@ -2,6 +2,25 @@
  * print-report.js - Nyomtatható A4 PDF értékelőlapok vezérlése (src/views/print-report.html)
  */
 
+function getPrintSchoolYearLabel(startedAt) {
+  let year;
+  let month;
+  if (startedAt) {
+    const m = String(startedAt).match(/^(\d{4})-(\d{2})-(\d{2})/);
+    if (m) {
+      year = Number(m[1]);
+      month = Number(m[2]);
+    }
+  }
+  if (!year || !month || month < 1 || month > 12) {
+    const now = new Date();
+    year = now.getFullYear();
+    month = now.getMonth() + 1;
+  }
+  const startYear = month >= 9 ? year : year - 1;
+  return `${startYear}–${startYear + 1}. tanév`;
+}
+
 function formatPrintAnswer(raw) {
   if (!raw) return '';
   try {
@@ -81,6 +100,8 @@ document.addEventListener('DOMContentLoaded', () => {
 
       container.innerHTML = '';
       const allOnePoint = questions.length > 0 && questions.every(q => Number(q.points) === 1);
+      const schoolYearLabel = getPrintSchoolYearLabel(session.started_at);
+      const formatPts = (v) => String(v === undefined || v === null ? 0 : v).replace('.', ',');
       participants.forEach(p => {
         const page = document.createElement('div');
         page.className = 'print-page';
@@ -91,7 +112,7 @@ document.addEventListener('DOMContentLoaded', () => {
               <img src="/img/logo.png" alt="Okoskodó" class="print-header-logo">
               <div>
                 <h2 class="print-title">${escapeHtml(session.quiz_title)}</h2>
-                <div class="print-meta">Tantárgy: <strong>${escapeHtml(session.subject_name)}</strong> | Évfolyam: <strong>${escapeHtml(session.grade_level)}. évfolyam</strong></div>
+                <div class="print-meta">Tantárgy: <strong>${escapeHtml(session.subject_name)}</strong> | Évfolyam: <strong>${escapeHtml(session.grade_level)}. évfolyam</strong> | <strong>${escapeHtml(schoolYearLabel)}</strong></div>
               </div>
             </div>
             <div class="print-header-right">
@@ -101,7 +122,7 @@ document.addEventListener('DOMContentLoaded', () => {
           </div>
 
           <div class="print-score-box">
-            <div class="print-score-main">${escapeHtml(p.total_points)} / ${escapeHtml(totalMaxPoints)} pont (${escapeHtml(p.percentage)}%)</div>
+            <div class="print-score-main">${escapeHtml(formatPts(p.total_points))} / ${escapeHtml(formatPts(totalMaxPoints))} pont (${escapeHtml(p.percentage)}%)</div>
             <div class="print-score-grade">Érdemjegy: ${escapeHtml(p.gradeText)}</div>
             ${allOnePoint ? '<div class="print-score-note">Minden helyes válasz 1 pontot, a hibás 0 pontot ér. Részpont (0,5 pont) adható.</div>' : ''}
           </div>
@@ -113,10 +134,13 @@ document.addEventListener('DOMContentLoaded', () => {
               const isCor = a && a.eval_status === 'CORRECT';
               const isPartial = a && a.eval_status === 'PARTIAL';
               const statusCls = isCor ? 'print-correct' : (isPartial ? 'print-partial' : 'print-wrong');
-              const statusText = isCor ? '✓ Helyes' : (isPartial ? '◐ Részpontszám' : '✗ Hibás');
+              const statusText = isCor ? '✓ Helyes' : (isPartial ? '◐ Részpontszám – tanári értékelés' : '✗ Hibás');
               const submittedHtml = a ? renderAnswerDisplayHtml(a.submitted_answer, q.options || []) : '–';
               const correctHtml = renderPrintCorrectAnswer(q);
-              const ptsSuffix = allOnePoint ? '' : ` (${q.points}p)`;
+              const ptsSuffix = allOnePoint ? '' : ` (${formatPts(q.points)}p)`;
+              const earnedText = isPartial
+                ? `${formatPts(a ? a.points_earned : 0)} / ${formatPts(q.points)} pont`
+                : `${formatPts(a ? a.points_earned : 0)}p`;
               return `
                 <div class="print-question-item">
                   <div class="print-q-title">${idx + 1}. ${formatCode(q.question_text)}${ptsSuffix}</div>
@@ -125,7 +149,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     <span>Adott válasz:</span>
                     <strong>${submittedHtml}</strong>
                   </div>
-                  <div class="print-status-row ${statusCls}">${statusText} (${a ? a.points_earned : 0}p)</div>
+                  <div class="print-status-row ${statusCls}">${statusText} (${earnedText})</div>
                   ${!isCor ? `<div class="print-answer-row print-correct-row"><span>Helyes válasz:</span> <strong>${correctHtml}</strong></div>` : ''}
                 </div>
               `;

@@ -4,6 +4,24 @@ Minden lényeges módosítás, hibajavítás és funkcióbővítés ebben a fáj
 
 ---
 
+## [1.37.35] – 2026-12-11
+
+### Exportfájlok bővítése: adatvédelmi sor-elrejtés, részpontszám-jelölés és tanév-megjelenítés
+
+#### Hozzáadva / Módosítva (Added / Changed)
+* **Soronkénti adatvédelmi elrejtés és fix oszlopszélességek a webes (`.html`) exportban ([`src/services/exporter.js`](./src/services/exporter.js)):**
+  - Minden tanuló neve elé 100%-ban offline, beágyazott SVG szemecske gomb került, amellyel az adott tanuló teljes sora egy kattintással elrejthető (és visszaállítható).
+  - Elrejtéskor a tanuló neve, pontszámai, százaléka és jegye eltűnik (`display: none`, így nyomtatáskor és PDF-be mentéskor sem kerül be a szövegrétegbe), a színezett cellák semleges szürkére váltanak, minden adatcellában kis áthúzott szemecske ikon látszik, és a lebegő válasz-részletező sem jelenik meg a rejtett soron.
+  - A kérdés- és összesítő oszlopok fix szélességet kaptak (`tabular-nums` igazítással), így háromjegyű értékek (`100%`) elrejtésekor sem ugrik össze a táblázat.
+* **Részpontszámok egyértelmű jelölése és magyar tizedesvessző mind a 4 exportban ([`src/services/exporter.js`](./src/services/exporter.js), [`public/js/print-report.js`](./public/js/print-report.js), [`src/views/print-report.html`](./src/views/print-report.html)):**
+  - A webes (`.html`) export hover kártyája a részpontos (`PARTIAL`) celláknál borostyánsárga blokkban tünteti fel a részpontszámot (`0,5 / 1 pont`) és a tanári értékelés magyarázatát; a táblázat alá nyomtatásban is látható színmagyarázat került.
+  - Az Excel (`.xlsx`) cellamegjegyzéseiben borostyán színű részpontszám-felirat, a táblázat alatt pedig színmagyarázat sor jelenik meg.
+  - Az egyéni értékelőlapokon (`.zip`) és a nyomtatható A4 PDF sablonon `◐ Részpontszám – tanári értékelés (0,5 / 1 pont)` jelölés, minden HTML/ZIP/PDF pontszámnál pedig egységes magyar tizedesvessző szerepel.
+* **Automatikus tanév-megjelenítés az összes export fejlécében ([`src/services/exporter.js`](./src/services/exporter.js), [`public/js/print-report.js`](./public/js/print-report.js)):**
+  - A dolgozat indítási dátuma (`session.started_at`, szeptember 1-jei fordulónappal) alapján kiszámított tanév (pl. `2026–2027. tanév`) megjelent a Csoportos Excel, a Webes HTML, az Egyéni ZIP és a Nyomtatható A4 PDF fejlécében is, így archív dolgozatok újraexportálásakor is az eredeti tanévük jelenik meg.
+
+---
+
 ## [1.37.34] – 2026-12-11
 
 ### Biztonsági és lezárási megerősítés-javítások szerverfrissítés előtt
